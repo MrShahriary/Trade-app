@@ -9,29 +9,33 @@ import kotlinx.coroutines.launch
 
 class TradeViewModel(private val dao: SymbolDao) : ViewModel() {
     
-    // تبدیل Flow دیتابیس به State برای استفاده در UI
     val symbols = dao.getAll().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
 
-    fun addSymbol(symbolName: String) {
+    fun checkAndInsertDefaults() {
         viewModelScope.launch {
-            dao.insert(SymbolEntity(symbol = symbolName))
+            if (dao.getCount() == 0) {
+                val defaults = listOf("EURUSD", "GBPUSD", "XAUUSD", "US30", "UT100")
+                defaults.forEach { name ->
+                    dao.insert(SymbolEntity(symbol = name))
+                }
+            }
         }
+    }
+
+    fun addSymbol(symbolName: String) {
+        viewModelScope.launch { dao.insert(SymbolEntity(symbol = symbolName.uppercase())) }
     }
 
     fun updateSymbol(symbol: SymbolEntity) {
-        viewModelScope.launch {
-            dao.update(symbol)
-        }
+        viewModelScope.launch { dao.update(symbol) }
     }
 
     fun deleteSymbol(symbol: SymbolEntity) {
-        viewModelScope.launch {
-            dao.delete(symbol)
-        }
+        viewModelScope.launch { dao.delete(symbol) }
     }
 }
 
