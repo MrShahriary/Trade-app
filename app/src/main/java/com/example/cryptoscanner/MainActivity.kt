@@ -13,11 +13,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,9 +39,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 val viewModel: TradeViewModel = viewModel(factory = TradeViewModelFactory(db.symbolDao()))
                 LaunchedEffect(Unit) { viewModel.checkAndInsertDefaults() }
-                
+
                 var showSettings by remember { mutableStateOf(false) }
-                
+
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
                     if (showSettings) {
                         SettingsScreen(onBack = { showSettings = false })
@@ -63,7 +61,6 @@ val allAvailableSymbols = forexSymbols + cryptoSymbols
 val ExcelHeaderBg = Color(0xFFE0E0E0)
 val BorderGray = Color(0xFFB0B0B0)
 
-// عرض دقیق همه ستون‌ها (جمعا 1050dp)
 val W_Action = 40.dp
 val W_Symbol = 80.dp
 val W_Check = 40.dp
@@ -76,7 +73,6 @@ fun MainScreen(viewModel: TradeViewModel, onOpenSettings: () -> Unit) {
     var showAddDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // نوار بالا (بدون TopAppBar برای صرفه‌جویی در فضا)
         Row(
             modifier = Modifier.fillMaxWidth().height(50.dp).background(Color(0xFFF0F0F0)).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -87,25 +83,21 @@ fun MainScreen(viewModel: TradeViewModel, onOpenSettings: () -> Unit) {
                 Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.DarkGray)
             }
         }
-        
+
         Divider(color = BorderGray, thickness = 1.dp)
 
         if (showAddDialog) {
             AddSymbolDialog(onDismiss = { showAddDialog = false }, onAdd = { sym -> viewModel.addSymbol(sym); showAddDialog = false })
         }
 
-        // اسکرول افقی برای جدول
         Box(modifier = Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
             Column {
-                // هدر جدول
                 TableHeader()
-                
-                // ردیف‌های داده
+
                 LazyColumn {
                     items(symbols, key = { it.id }) { symbol ->
                         ExcelRow(symbol, onUpdate = { viewModel.updateSymbol(it) }, onDelete = { viewModel.deleteSymbol(it) })
                     }
-                    // دکمه سبز افزودن
                     item {
                         Row(modifier = Modifier.height(40.dp)) {
                             Box(modifier = Modifier.width(W_Action).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
@@ -126,7 +118,6 @@ fun MainScreen(viewModel: TradeViewModel, onOpenSettings: () -> Unit) {
 @Composable
 fun TableHeader() {
     Column {
-        // ردیف اول هدر
         Row(modifier = Modifier.height(25.dp)) {
             HeaderCell("", W_Action)
             HeaderCell("Symbols", W_Symbol)
@@ -135,7 +126,6 @@ fun TableHeader() {
             HeaderCell("ALARM", W_Alarm * 6)
             HeaderCell("Over Checks", W_Date * 2)
         }
-        // ردیف دوم هدر
         Row(modifier = Modifier.height(25.dp)) {
             HeaderCell("", W_Action, Color.White)
             HeaderCell("", W_Symbol, Color.White)
@@ -144,7 +134,6 @@ fun TableHeader() {
             HeaderCell("(Time) | (Price) | (Indicator)", W_Alarm * 6, Color.LightGray)
             HeaderCell("Journal", W_Date * 2, Color.LightGray)
         }
-        // ردیف سوم هدر
         Row(modifier = Modifier.height(25.dp)) {
             HeaderCell("", W_Action, Color.White)
             HeaderCell("", W_Symbol, Color.White)
@@ -169,46 +158,38 @@ fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, bg: Color = Exc
 @Composable
 fun ExcelRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (SymbolEntity) -> Unit) {
     Row(modifier = Modifier.height(40.dp)) {
-        // دایره قرمز حذف
         Box(modifier = Modifier.width(W_Action).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(Color.Red).clickable { onDelete(data) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Remove, contentDescription = "Del", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Close, contentDescription = "Del", tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
-        
-        // نام نماد
+
         Box(modifier = Modifier.width(W_Symbol).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Text(data.symbol, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
-        
-        // چک‌باکس‌های پیش‌فرض (با آیکون سفارشی به جای Checkbox استاندارد برای جلوگیری از به هم ریختگی)
+
         listOf(data.d5m, data.d15m, data.d1h, data.d4h, data.d1d).forEachIndexed { i, check ->
             CellCheckbox(check, W_Check) { val up = when(i){0->data.copy(d5m=it);1->data.copy(d15m=it);2->data.copy(d1h=it);3->data.copy(d4h=it);else->data.copy(d1d=it)}; onUpdate(up) }
         }
-        // چک‌باکس‌های منتخب
         listOf(data.c5m, data.c15m, data.c1h, data.c4h, data.c1d).forEachIndexed { i, check ->
             CellCheckbox(check, W_Check) { val up = when(i){0->data.copy(c5m=it);1->data.copy(c15m=it);2->data.copy(c1h=it);3->data.copy(c4h=it);else->data.copy(c1d=it)}; onUpdate(up) }
         }
-        
-        // تاریخ‌ها
+
         CellDate(data.firstCheckDate, data.firstCheckTime, W_Date) { d, t -> onUpdate(data.copy(firstCheckDate=d, firstCheckTime=t)) }
         CellDate(data.nextCheckDate, data.nextCheckTime, W_Date) { d, t -> onUpdate(data.copy(nextCheckDate=d, nextCheckTime=t)) }
-        
-        // آلارم‌ها
+
         CellEditable(data.alarmTime, W_Alarm) { onUpdate(data.copy(alarmTime=it)) }
         CellEditable(data.alarmPrice, W_Alarm) { onUpdate(data.copy(alarmPrice=it)) }
         CellEditable(data.alarmRsi, W_Alarm) { onUpdate(data.copy(alarmRsi=it)) }
         CellEditable(data.alarmStoch, W_Alarm) { onUpdate(data.copy(alarmStoch=it)) }
         CellEditable(data.alarmMacd, W_Alarm) { onUpdate(data.copy(alarmMacd=it)) }
         CellEditable(data.alarmMom, W_Alarm) { onUpdate(data.copy(alarmMom=it)) }
-        
-        // ژورنال
+
         CellText(data.overChecksCount.toString(), W_Date)
         CellText(data.overChecksTimes, W_Date)
     }
 }
 
-// سلول چک‌باکس سفارشی (بدون استفاده از Checkbox متریال که حاشیه اضافه دارد)
 @Composable
 fun CellCheckbox(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) {
     Box(modifier = Modifier.width(width).fillMaxHeight().border(0.5.dp, BorderGray).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
@@ -235,9 +216,9 @@ fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onChange: (S
     var txt by remember { mutableStateOf(value) }
     Box(modifier = Modifier.width(width).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
         BasicTextField(
-            value = txt, 
-            onValueChange = { txt = it; onChange(it) }, 
-            textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), 
+            value = txt,
+            onValueChange = { txt = it; onChange(it) },
+            textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black),
             modifier = Modifier.fillMaxWidth().padding(2.dp)
         )
     }
@@ -249,16 +230,16 @@ fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onC
     var t by remember { mutableStateOf(time) }
     Column(modifier = Modifier.width(width).fillMaxHeight().border(0.5.dp, BorderGray), verticalArrangement = Arrangement.Center) {
         BasicTextField(
-            value = d, 
-            onValueChange = { d = it; onChange(d, t) }, 
-            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), 
+            value = d,
+            onValueChange = { d = it; onChange(d, t) },
+            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black),
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
         )
         Divider(color = BorderGray, thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 4.dp))
         BasicTextField(
-            value = t, 
-            onValueChange = { t = it; onChange(d, t) }, 
-            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), 
+            value = t,
+            onValueChange = { t = it; onChange(d, t) },
+            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black),
             modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)
         )
     }
