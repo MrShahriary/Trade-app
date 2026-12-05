@@ -26,7 +26,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.room.Room
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -63,7 +62,7 @@ class MainActivity : ComponentActivity() {
 fun ExcelTableScreen() {
     // دیتای تستی برای نمایش دقیق ساختار اکسل
     val testData = listOf(
-        SymbolEntity(symbol = "EURUSD", d5m = true, c5m = true, firstCheckDate = "2026.12.05", firstCheckTime = "10:00", nextCheckDate = "2026.12.05", nextCheckTime = "14:30", alarmRsi = "63", alarmPrice = "5630.8"),
+        SymbolEntity(symbol = "EURUSD", d5m = true, c5m = true, firstCheckDate = "2026.12.05", firstCheckTime = "10:00", nextCheckDate = "2026.12.05", nextCheckTime = "14:30", alarmRsi = "63", alarmStoch = "36", alarmMacd = "Buy", alarmMom = "High", overChecksCount = 1),
         SymbolEntity(symbol = "XAUUSD")
     )
 
@@ -83,7 +82,7 @@ fun ExcelTableScreen() {
             Column {
                 // هدر اکسل دقیقاً طبق عکس
                 TableHeader()
-                
+
                 LazyColumn {
                     items(testData) { data ->
                         TableRow(data)
@@ -150,13 +149,13 @@ fun TableRow(data: SymbolEntity) {
         listOf(data.d5m, data.d15m, data.d1h, data.d4h, data.d1d).forEach { CellCheckbox(it, 50.dp) }
         // تیک‌های منتخب
         listOf(data.c5m, data.c15m, data.c1h, data.c4h, data.c1d).forEach { CellCheckbox(it, 50.dp) }
-        
+
         // First Check (تاریخ بالا، ساعت پایین)
         CellDateTime(data.firstCheckDate, data.firstCheckTime, 50.dp)
-        
+
         // Next Check (تاریخ بالا، ساعت پایین)
         CellDateTime(data.nextCheckDate, data.nextCheckTime, 50.dp)
-        
+
         // آلارم‌ها (متنی)
         Cell(data.alarmTime, 50.dp)
         Cell(data.alarmPrice, 50.dp)
@@ -164,7 +163,7 @@ fun TableRow(data: SymbolEntity) {
         Cell(data.alarmStoch, 50.dp)
         Cell(data.alarmMacd, 50.dp)
         Cell(data.alarmMom, 50.dp)
-        
+
         // ژورنال
         Cell("${data.overChecksCount}", 50.dp)
         Cell(data.overChecksTimes, 50.dp)
