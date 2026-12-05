@@ -17,7 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,9 +40,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 val viewModel: TradeViewModel = viewModel(factory = TradeViewModelFactory(db.symbolDao()))
                 LaunchedEffect(Unit) { viewModel.checkAndInsertDefaults() }
-                
+
                 var showSettings by remember { mutableStateOf(false) }
-                
+
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
                     if (showSettings) {
                         SettingsScreen(onBack = { showSettings = false })
@@ -185,7 +185,7 @@ fun ExcelHeader() {
             listOf("5m", "15m", "1H", "4H", "1D").forEach { HeaderCell(it, 40.dp) }
             HeaderCell("First", 50.dp)
             HeaderCell("Next", 50.dp)
-            listOf("Time", "Price", "RSI", "Stoch", "MACD", "Mom").forEach { HeaderCell(it, 50.dp) } // مجموع 300
+            listOf("Time", "Price", "RSI", "Stoch", "MACD", "Mom").forEach { HeaderCell(it, 50.dp) }
             HeaderCell("Num", 50.dp)
             HeaderCell("Times", 50.dp)
         }
@@ -205,14 +205,14 @@ fun ExcelRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (Sy
         // دایره قرمز حذف
         Box(modifier = Modifier.width(40.dp).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Box(modifier = Modifier.size(20.dp).background(Color.Red, CircleShape).clickable { onDelete(data) }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Remove, contentDescription = "Del", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Close, contentDescription = "Del", tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
         // نام نماد
         Box(modifier = Modifier.width(80.dp).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Text(data.symbol, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
-        
+
         // تیک‌ها
         listOf(data.d5m, data.d15m, data.d1h, data.d4h, data.d1d).forEachIndexed { i, check ->
             CellCheckbox(check, 40.dp) { val up = when(i){0->data.copy(d5m=it);1->data.copy(d15m=it);2->data.copy(d1h=it);3->data.copy(d4h=it);else->data.copy(d1d=it)}; onUpdate(up) }
@@ -220,7 +220,7 @@ fun ExcelRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (Sy
         listOf(data.c5m, data.c15m, data.c1h, data.c4h, data.c1d).forEachIndexed { i, check ->
             CellCheckbox(check, 40.dp) { val up = when(i){0->data.copy(c5m=it);1->data.copy(c15m=it);2->data.copy(c1h=it);3->data.copy(c4h=it);else->data.copy(c1d=it)}; onUpdate(up) }
         }
-        
+
         // تاریخ‌ها و آلارم‌ها
         CellDate(data.firstCheckDate, data.firstCheckTime, 50.dp) { d, t -> onUpdate(data.copy(firstCheckDate=d, firstCheckTime=t)) }
         CellDate(data.nextCheckDate, data.nextCheckTime, 50.dp) { d, t -> onUpdate(data.copy(nextCheckDate=d, nextCheckTime=t)) }
@@ -230,7 +230,7 @@ fun ExcelRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (Sy
         CellEditable(data.alarmStoch, 50.dp) { onUpdate(data.copy(alarmStoch=it)) }
         CellEditable(data.alarmMacd, 50.dp) { onUpdate(data.copy(alarmMacd=it)) }
         CellEditable(data.alarmMom, 50.dp) { onUpdate(data.copy(alarmMom=it)) }
-        
+
         CellText(data.overChecksCount.toString(), 50.dp)
         CellText(data.overChecksTimes, 50.dp)
     }
@@ -263,8 +263,8 @@ fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onC
     var d by remember { mutableStateOf(date) }
     var t by remember { mutableStateOf(time) }
     Column(modifier = Modifier.width(width).fillMaxHeight().border(0.5.dp, BorderGray), verticalArrangement = Arrangement.Center) {
-        BasicTextField(value = d, onValueChange = { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        BasicTextField(value = d, onValueChange = { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
         Divider(color = BorderGray, thickness = 0.5.dp)
-        BasicTextField(value = t, onValueChange = { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        BasicTextField(value = t, onValueChange = { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
     }
 }
