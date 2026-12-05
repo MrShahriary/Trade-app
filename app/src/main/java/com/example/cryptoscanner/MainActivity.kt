@@ -30,16 +30,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         val db = AppDatabase.getDatabase(applicationContext)
-        
+
         setContent {
             MaterialTheme {
-                val viewModel: TradeViewModel = viewModel(
+                val tradeViewModel: TradeViewModel = viewModel(
                     factory = TradeViewModelFactory(db.symbolDao())
                 )
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
-                    ExcelTableScreen(viewModel)
+                    ExcelTableScreen(tradeViewModel)
                 }
             }
         }
@@ -154,10 +154,9 @@ fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, rowSpan: Int = 
 fun TableRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit) {
     Row {
         Cell(data.symbol, 100.dp, true)
-        
-        // Default Checkboxes
+
         listOf(data.d5m, data.d15m, data.d1h, data.d4h, data.d1d).forEachIndexed { index, isChecked ->
-            CellCheckbox(isChecked, 50.dp) { 
+            CellCheckbox(isChecked, 50.dp) {
                 val updated = when(index) {
                     0 -> data.copy(d5m = it)
                     1 -> data.copy(d15m = it)
@@ -169,10 +168,9 @@ fun TableRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit) {
                 onUpdate(updated)
             }
         }
-        
-        // Chosen Checkboxes
+
         listOf(data.c5m, data.c15m, data.c1h, data.c4h, data.c1d).forEachIndexed { index, isChecked ->
-            CellCheckbox(isChecked, 50.dp) { 
+            CellCheckbox(isChecked, 50.dp) {
                 val updated = when(index) {
                     0 -> data.copy(c5m = it)
                     1 -> data.copy(c15m = it)
@@ -184,26 +182,21 @@ fun TableRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit) {
                 onUpdate(updated)
             }
         }
-        
-        // First Check
+
         CellDateTime(data.firstCheckDate, data.firstCheckTime, 50.dp) { date, time ->
             onUpdate(data.copy(firstCheckDate = date, firstCheckTime = time))
         }
-        
-        // Next Check
         CellDateTime(data.nextCheckDate, data.nextCheckTime, 50.dp) { date, time ->
             onUpdate(data.copy(nextCheckDate = date, nextCheckTime = time))
         }
-        
-        // Alarms
+
         CellEditable(data.alarmTime, 50.dp) { onUpdate(data.copy(alarmTime = it)) }
         CellEditable(data.alarmPrice, 50.dp) { onUpdate(data.copy(alarmPrice = it)) }
         CellEditable(data.alarmRsi, 50.dp) { onUpdate(data.copy(alarmRsi = it)) }
         CellEditable(data.alarmStoch, 50.dp) { onUpdate(data.copy(alarmStoch = it)) }
         CellEditable(data.alarmMacd, 50.dp) { onUpdate(data.copy(alarmMacd = it)) }
         CellEditable(data.alarmMom, 50.dp) { onUpdate(data.copy(alarmMom = it)) }
-        
-        // Journal
+
         Cell(data.overChecksCount.toString(), 50.dp)
         Cell(data.overChecksTimes, 50.dp)
     }
@@ -232,14 +225,14 @@ fun CellCheckbox(isChecked: Boolean, width: androidx.compose.ui.unit.Dp, onCheck
 @Composable
 fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onValueChange: (String) -> Unit) {
     var text by remember { mutableStateOf(value) }
-    
+
     Box(
         modifier = Modifier.width(width).height(45.dp).border(0.5.dp, Color.LightGray).padding(2.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicTextField(
             value = text,
-            onValueChange = { 
+            onValueChange = {
                 text = it
                 onValueChange(it)
             },
@@ -262,7 +255,7 @@ fun CellDateTime(date: String, time: String, width: androidx.compose.ui.unit.Dp,
     ) {
         BasicTextField(
             value = d,
-            onValueChange = { 
+            onValueChange = {
                 d = it
                 onValueChange(d, t)
             },
@@ -273,7 +266,7 @@ fun CellDateTime(date: String, time: String, width: androidx.compose.ui.unit.Dp,
         Divider(color = Color.LightGray, thickness = 0.5.dp)
         BasicTextField(
             value = t,
-            onValueChange = { 
+            onValueChange = {
                 t = it
                 onValueChange(d, t)
             },
