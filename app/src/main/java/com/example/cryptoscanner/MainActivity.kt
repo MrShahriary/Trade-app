@@ -5,16 +5,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,7 +38,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 val viewModel: TradeViewModel = viewModel(factory = TradeViewModelFactory(db.symbolDao()))
-                // یک بار در شروع برنامه نمادهای پیش‌فرض را چک می‌کند
                 LaunchedEffect(Unit) { viewModel.checkAndInsertDefaults() }
                 
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
@@ -46,6 +48,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// لیست نمادهای پیش‌فرض
+val forexSymbols = listOf(
+    "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD",
+    "EURGBP", "EURJPY", "GBPJPY", "AUDJPY", "CADJPY", "CHFJPY", "EURCHF",
+    "EURCAD", "EURAUD", "XAUUSD", "XAGUSD", "US30", "NAS100", "SPX500", "GER30", "UK100", "JP225", "UT100"
+)
+val cryptoSymbols = listOf(
+    "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT", "AVAXUSDT", "SHIBUSDT", "DOTUSDT",
+    "TRXUSDT", "LINKUSDT", "MATICUSDT", "LTCUSDT", "BCHUSDT", "NEARUSDT", "UNIUSDT", "ICPUSDT", "ATOMUSDT", "XLMUSDT",
+    "INJUSDT", "OPUSDT", "ARBUSDT", "RNDRUSDT", "SUIUSDT", "TIAUSDT", "SEIUSDT", "APTUSDT", "FILUSDT", "LDOUSDT",
+    "IMXUSDT", "STXUSDT", "HBARUSDT", "VETUSDT", "GRTUSDT", "MKRUSDT", "THETAUSDT", "RUNEUSDT", "AAVEUSDT", "ALGOUSDT",
+    "FTMUSDT", "SANDUSDT", "MANAUSDT", "AXSUSDT", "EGLDUSDT", "SNXUSDT", "CRVUSDT", "ENJUSDT", "CHZUSDT", "1000PEPEUSDT"
+)
+val allAvailableSymbols = forexSymbols + cryptoSymbols
+
 val ExcelBg = Color(0xFFF3F3F3)
 val BorderGray = Color(0xFFB0B0B0)
 
@@ -53,36 +70,15 @@ val BorderGray = Color(0xFFB0B0B0)
 fun ExcelTableScreen(viewModel: TradeViewModel) {
     val symbols by viewModel.symbols.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
-    var newSymbolName by remember { mutableStateOf("") }
 
-    Column(modifier = Modifier.fillMaxSize().padding(4.dp)) {
-        // نوار بالا
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Trade App", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-            IconButton(onClick = { showAddDialog = true }, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.DarkGray)
-            }
-        }
-
+    Column(modifier = Modifier.fillMaxSize()) {
         if (showAddDialog) {
-            AlertDialog(
-                onDismissRequest = { showAddDialog = false },
-                title = { Text("Add Symbol", fontSize = 16.sp) },
-                text = { OutlinedTextField(value = newSymbolName, onValueChange = { newSymbolName = it }, label = { Text("e.g. BTCUSDT") }, singleLine = true) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        if (newSymbolName.isNotBlank()) {
-                            viewModel.addSymbol(newSymbolName)
-                            newSymbolName = ""
-                            showAddDialog = false
-                        }
-                    }) { Text("Add") }
-                },
-                dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel") } }
+            AddSymbolDialog(
+                onDismiss = { showAddDialog = false },
+                onAdd = { symbol -> 
+                    viewModel.addSymbol(symbol)
+                    showAddDialog = false
+                }
             )
         }
 
@@ -90,9 +86,29 @@ fun ExcelTableScreen(viewModel: TradeViewModel) {
         Box(modifier = Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).border(1.dp, BorderGray)) {
             Column {
                 TableHeader()
-                LazyColumn {
+                LazyColumn(modifier = Modifier.weight(1f)) {
                     items(symbols, key = { it.id }) { symbol ->
                         TableRow(symbol, onUpdate = { viewModel.updateSymbol(it) }, onDelete = { viewModel.deleteSymbol(it) })
+                    }
+                    // دکمه سبز افزودن در انتهای لیست
+                    item {
+                        Row {
+                            Box(
+                                modifier = Modifier.width(40.dp).height(40.dp).border(0.5.dp, BorderGray),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(Color(0xFF4CAF50), CircleShape)
+                                        .clickable { showAddDialog = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                            Box(modifier = Modifier.width(80.dp).height(40.dp).border(0.5.dp, BorderGray))
+                        }
                     }
                 }
             }
@@ -101,32 +117,70 @@ fun ExcelTableScreen(viewModel: TradeViewModel) {
 }
 
 @Composable
+fun AddSymbolDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredList = remember(searchQuery) {
+        if (searchQuery.isBlank()) allAvailableSymbols.take(20)
+        else allAvailableSymbols.filter { it.contains(searchQuery.uppercase()) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Symbol", fontSize = 16.sp) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text("Search (e.g. BTC, EUR)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                // لیست پیشنهادات با اسکرول
+                LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                    items(filteredList) { symbol ->
+                        Text(
+                            text = symbol,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onAdd(symbol) }
+                                .padding(12.dp),
+                            fontSize = 14.sp
+                        )
+                        Divider(color = Color.LightGray, thickness = 0.5.dp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
 fun TableHeader() {
     Column {
-        // ردیف ۱
         Row {
+            HeaderCell("", 40.dp, 2) // ستون حذف
             HeaderCell("Symbols", 80.dp, 2)
             HeaderCell("Default Charts", 200.dp, 1)
             HeaderCell("Chosen Charts", 200.dp, 1)
             HeaderCell("ALARM", 320.dp, 1)
             HeaderCell("Over Checks", 80.dp, 1)
-            HeaderCell("", 40.dp, 2) // ستون حذف
         }
-        // ردیف ۲
         Row {
             HeaderCell("(Time)", 200.dp, 1, Color.LightGray)
             HeaderCell("(Time)", 200.dp, 1, Color.LightGray)
             HeaderCell("First | Next | Time | Price | RSI | Stoch | MACD | Mom", 320.dp, 1, Color.LightGray)
             HeaderCell("Journal", 80.dp, 1, Color.LightGray)
         }
-        // ردیف ۳
         Row {
-            HeaderCell("", 80.dp, 1)
             listOf("5m", "15m", "1H", "4H", "1D").forEach { HeaderCell(it, 40.dp, 1) }
             listOf("5m", "15m", "1H", "4H", "1D").forEach { HeaderCell(it, 40.dp, 1) }
             listOf("Firs", "Next", "Time", "Price", "RSI", "Stoch", "MACD", "Mom").forEach { HeaderCell(it, 40.dp, 1) }
             listOf("Num", "Times").forEach { HeaderCell(it, 40.dp, 1) }
-            HeaderCell("Del", 40.dp, 1)
         }
     }
 }
@@ -144,7 +198,20 @@ fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, rowSpan: Int = 
 @Composable
 fun TableRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (SymbolEntity) -> Unit) {
     Row {
-        Box(modifier = Modifier.width(80.dp).height(45.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
+        // دایره قرمز حذف
+        Box(modifier = Modifier.width(40.dp).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(Color.Red, CircleShape)
+                    .clickable { onDelete(data) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Remove, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+        }
+        
+        Box(modifier = Modifier.width(80.dp).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Text(data.symbol, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         
@@ -166,26 +233,19 @@ fun TableRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (Sy
         
         CellText(data.overChecksCount.toString(), 40.dp)
         CellText(data.overChecksTimes, 40.dp)
-        
-        // دکمه حذف
-        Box(modifier = Modifier.width(40.dp).height(45.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-            IconButton(onClick = { onDelete(data) }, modifier = Modifier.size(20.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red)
-            }
-        }
     }
 }
 
 @Composable
 fun CellText(text: String, width: androidx.compose.ui.unit.Dp) {
-    Box(modifier = Modifier.width(width).height(45.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
         Text(text, fontSize = 10.sp, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 fun CellCheckbox(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) {
-    Box(modifier = Modifier.width(width).height(45.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
         Checkbox(checked = checked, onCheckedChange = onChange, modifier = Modifier.size(20.dp))
     }
 }
@@ -193,7 +253,7 @@ fun CellCheckbox(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange:
 @Composable
 fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
     var txt by remember { mutableStateOf(value) }
-    Box(modifier = Modifier.width(width).height(45.dp).border(0.5.dp, BorderGray).padding(2.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray).padding(2.dp), contentAlignment = Alignment.Center) {
         BasicTextField(
             value = txt, onValueChange = { txt = it; onChange(it) },
             textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black),
@@ -206,7 +266,7 @@ fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onChange: (S
 fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onChange: (String, String) -> Unit) {
     var d by remember { mutableStateOf(date) }
     var t by remember { mutableStateOf(time) }
-    Column(modifier = Modifier.width(width).height(45.dp).border(0.5.dp, BorderGray), verticalArrangement = Arrangement.Center) {
+    Column(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), verticalArrangement = Arrangement.Center) {
         BasicTextField(
             value = d, onValueChange = { d = it; onChange(d, t) },
             textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black),
