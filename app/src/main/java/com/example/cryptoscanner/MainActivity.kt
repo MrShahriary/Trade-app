@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,16 +28,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,16 +74,18 @@ class MainActivity : ComponentActivity() {
 }
 
 private val allAvailableSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "UT100", "BTCUSDT", "ETHUSDT", "SOLUSDT")
-private val SymbolWidth = 52.dp
+private val SymbolWidth = 51.dp
 private val TimeframeWidth = 82.dp
-private val ChartToggleWidth = 41.dp
-private val FirstCheckWidth = 82.dp
-private val NextCheckWidth = 105.dp
+private val ChosenChartsWidth = 82.dp
+private val FirstCheckWidth = 59.dp
+private val NextCheckWidth = 104.dp
 private val PriceWidth = 44.dp
-private val IndicatorWidth = 49.dp
-private val CounterWidth = 54.dp
+private val IndicatorWidth = 44.dp
+private val RegularChecksWidth = 88.dp
+private val OverCheckWidth = 54.dp
 private val RowHeight = 28.dp
-private val GridLine = Color(0xFFB7B7B7)
+private val HeaderHeight = 112.dp
+private val GridLine = Color(0xFFD6D6D6)
 
 @Composable
 fun ExcelTableScreen(
@@ -86,31 +95,38 @@ fun ExcelTableScreen(
 ) {
     val groupedSymbols by viewModel.groupedSymbols.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().height(40.dp).background(Color(0xFFF3F3F3)).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Trade App", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-            IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.DarkGray)
-            }
-        }
+    if (showAddDialog) {
+        AddSymbolDialog(
+            onDismiss = { showAddDialog = false },
+            onAdd = { symbol -> viewModel.addSymbol(symbol); showAddDialog = false }
+        )
+    }
 
-        if (showAddDialog) {
-            AddSymbolDialog(
-                onDismiss = { showAddDialog = false },
-                onAdd = { symbol -> viewModel.addSymbol(symbol); showAddDialog = false }
-            )
-        }
-
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            // Header stays fixed while only the table body scrolls vertically.
-            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
-                Column {
-                    TableHeader()
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(Modifier.fillMaxSize()) {
+            // Fixed header: the rows below scroll vertically; the whole sheet scrolls horizontally.
+            TableHeader()
+            Box(
+                Modifier.fillMaxSize()
+                    .horizontalScroll(rememberScrollState())
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, gesturePan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(0.65f, 2.2f)
+                            pan += gesturePan
+                        }
+                    }
+            ) {
+                Column(Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = pan.x
+                    translationY = pan.y
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                }) {
+                    // The header is outside the scrolling list to remain visible during vertical scrolling.
                     LazyColumn {
                         items(groupedSymbols.entries.toList(), key = { it.key }) { (symbol, rows) ->
                             SymbolRow(
@@ -124,9 +140,19 @@ fun ExcelTableScreen(
                         }
                         item {
                             Row {
-                                Box(Modifier.width(SymbolWidth + TimeframeWidth + ChartToggleWidth * 2).height(42.dp).border(0.5.dp, GridLine), contentAlignment = Alignment.Center) {
-                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF388E3C)).clickable { showAddDialog = true }, contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Add, contentDescription = "Add symbol", tint = Color.White)
+                                Box(
+                                    Modifier.width(SymbolWidth + TimeframeWidth + ChosenChartsWidth).height(42.dp)
+                                        .border(0.5.dp, GridLine),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF388E3C)).clickable { showAddDialog = true }, contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Add, contentDescription = "Add symbol", tint = Color.White)
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        IconButton(onClick = onOpenSettings, modifier = Modifier.size(32.dp)) {
+                                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.DarkGray, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                 }
                             }
@@ -140,64 +166,75 @@ fun ExcelTableScreen(
 
 @Composable
 private fun TableHeader() {
-    val headerHeight = 106.dp
-    Row(Modifier.height(headerHeight)) {
-        HeaderCell("Symbols", SymbolWidth, headerHeight)
-        HeaderCell("Default\nCharts", TimeframeWidth, headerHeight)
-        Column(Modifier.width(ChartToggleWidth * 2).height(headerHeight)) {
-            HeaderCell("Chosen Charts", ChartToggleWidth * 2, 34.dp)
-            Row(Modifier.height(72.dp)) {
-                HeaderCell("Default", ChartToggleWidth, 72.dp)
-                HeaderCell("Chosen", ChartToggleWidth, 72.dp)
+    val leftWidth = SymbolWidth + TimeframeWidth + ChosenChartsWidth
+    val alarmWidth = NextCheckWidth + PriceWidth + IndicatorWidth * 4
+    val eyeWidth = FirstCheckWidth + alarmWidth + RegularChecksWidth
+    val orange = Color(0xFFFFC000)
+    val leaf = Color(0xFFE7E6E6)
+    Row(Modifier.height(HeaderHeight)) {
+        HeaderCell("Symbols", SymbolWidth, HeaderHeight, leaf)
+        HeaderCell("Default Charts", TimeframeWidth, HeaderHeight, leaf)
+        HeaderCell("Chosen Charts", ChosenChartsWidth, HeaderHeight, leaf)
+
+        Column(Modifier.width(eyeWidth).height(HeaderHeight)) {
+            HeaderCell("Eye Care", eyeWidth, 54.dp, Color(0xFF079B0A))
+            Row(Modifier.height(HeaderHeight - 54.dp)) {
+                HeaderCell("Firs check", FirstCheckWidth, HeaderHeight - 54.dp, Color(0xFFFFF2CC))
+                Column(Modifier.width(alarmWidth).height(HeaderHeight - 54.dp)) {
+                    HeaderCell("ALARM", alarmWidth, 27.dp, Color(0xFF00D875))
+                    Row(Modifier.height(17.dp)) {
+                        HeaderCell("(Time)", NextCheckWidth, 17.dp, Color(0xFF00D875))
+                        HeaderCell("(Place)", PriceWidth, 17.dp, Color(0xFF00D875))
+                        HeaderCell("(Indicator)", IndicatorWidth * 4, 17.dp, Color(0xFF00D875))
+                    }
+                    Row(Modifier.height(14.dp)) {
+                        HeaderCell("Next Check", NextCheckWidth, 14.dp, leaf)
+                        HeaderCell("Price", PriceWidth, 14.dp, leaf)
+                        HeaderCell("RSI", IndicatorWidth, 14.dp, leaf)
+                        HeaderCell("Stoch", IndicatorWidth, 14.dp, leaf)
+                        HeaderCell("MACD", IndicatorWidth, 14.dp, leaf)
+                        HeaderCell("Momentum", IndicatorWidth, 14.dp, leaf)
+                    }
+                }
+                Column(Modifier.width(RegularChecksWidth).height(HeaderHeight - 54.dp)) {
+                    HeaderCell("Regular Checks", RegularChecksWidth, 44.dp, Color(0xFFFFF2CC))
+                    HeaderCell("Numbers", RegularChecksWidth, 14.dp, leaf)
+                }
             }
         }
 
-        Column(Modifier.width(FirstCheckWidth + NextCheckWidth + PriceWidth + IndicatorWidth * 4).height(headerHeight)) {
-            HeaderCell("Eye Care", FirstCheckWidth + NextCheckWidth + PriceWidth + IndicatorWidth * 4, 34.dp, Color(0xFF0AA20A))
-            Row(Modifier.height(72.dp)) {
-                HeaderCell("Firs check", FirstCheckWidth, 72.dp, Color.Yellow)
-                Column(Modifier.width(NextCheckWidth + PriceWidth + IndicatorWidth * 4).height(72.dp)) {
-                    HeaderCell("ALARM", NextCheckWidth + PriceWidth + IndicatorWidth * 4, 26.dp, Color(0xFF00D875))
-                    Row(Modifier.height(22.dp)) {
-                        HeaderCell("(Time)", NextCheckWidth, 22.dp, Color(0xFF00D875))
-                        HeaderCell("(Place)", PriceWidth, 22.dp, Color(0xFF00D875))
-                        HeaderCell("(Indicator)", IndicatorWidth * 4, 22.dp, Color(0xFF00D875))
-                    }
-                    Row(Modifier.height(24.dp)) {
-                        HeaderCell("Next Check", NextCheckWidth, 24.dp)
-                        HeaderCell("Price", PriceWidth, 24.dp)
-                        HeaderCell("RSI", IndicatorWidth, 24.dp)
-                        HeaderCell("Stoch", IndicatorWidth, 24.dp)
-                        HeaderCell("MACD", IndicatorWidth, 24.dp)
-                        HeaderCell("Momentum", IndicatorWidth, 24.dp)
-                    }
-                }
-            }
-        }
-
-        Column(Modifier.width(CounterWidth * 2).height(headerHeight)) {
-            HeaderCell("Stare to Monitor\nStick to Chair", CounterWidth * 2, 68.dp, Color.Red)
-            Row(Modifier.height(38.dp)) {
-                Column(Modifier.width(CounterWidth).height(38.dp)) {
-                    HeaderCell("Over checks", CounterWidth, 19.dp, Color(0xFFFFB900))
-                    HeaderCell("Numbers", CounterWidth, 19.dp, Color(0xFFF28C28))
-                }
-                Column(Modifier.width(CounterWidth).height(38.dp)) {
-                    HeaderCell("Over trades", CounterWidth, 19.dp, Color(0xFFFFB900))
-                    HeaderCell("Times", CounterWidth, 19.dp, Color(0xFFF28C28))
-                }
+        Column(Modifier.width(OverCheckWidth * 2).height(HeaderHeight)) {
+            HeaderCell("Stare to Monitor\nStick to Chair", OverCheckWidth * 2, 54.dp, Color.Red)
+            HeaderCell("Over checks\n&\nOver trades", OverCheckWidth * 2, 44.dp, orange)
+            Row(Modifier.height(14.dp)) {
+                HeaderCell("Times", OverCheckWidth, 14.dp, Color(0xFFF28C28))
+                HeaderCell("Numbers", OverCheckWidth, 14.dp, Color(0xFFF28C28))
             }
         }
     }
 }
 
 @Composable
-private fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, bg: Color = Color(0xFFE0E0E0)) {
+private fun HeaderCell(
+    text: String,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    bg: Color = Color(0xFFE7E6E6)
+) {
     Box(
-        Modifier.width(width).height(height).background(bg).border(0.7.dp, Color.Black),
+        Modifier.width(width).height(height).background(bg).border(0.75.dp, Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 9.sp, textAlign = TextAlign.Center, lineHeight = 10.sp, maxLines = 3, color = Color.Black)
+        Text(
+            text = text,
+            fontSize = 9.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = 10.sp,
+            maxLines = if ('\n' in text) 3 else 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            color = Color.Black
+        )
     }
 }
 
@@ -213,10 +250,17 @@ private fun SymbolRow(
     Row {
         Box(Modifier.width(SymbolWidth).height(groupHeight).border(0.5.dp, GridLine), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(symbol, fontSize = 10.sp, color = Color.Blue, textAlign = TextAlign.Center,
-                    modifier = Modifier.clickable { onOpenSymbol(symbol) }.padding(horizontal = 2.dp))
-                IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete $symbol", tint = Color.Gray, modifier = Modifier.size(14.dp))
+                Text(
+                    symbol,
+                    fontSize = 9.sp,
+                    color = Color(0xFF000080),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.clickable { onOpenSymbol(symbol) }.padding(horizontal = 1.dp)
+                )
+                IconButton(onClick = onDelete, modifier = Modifier.size(22.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete $symbol", tint = Color.Gray, modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -226,41 +270,64 @@ private fun SymbolRow(
             }
         }
         Column {
-            rows.forEach { row -> CheckCell(row.isDefault, ChartToggleWidth) { onUpdate(row.copy(isDefault = it)) } }
+            rows.forEach { row ->
+                ChartChoicesCell(
+                    isDefault = row.isDefault,
+                    isChosen = row.isChosen,
+                    onDefaultChange = { onUpdate(row.copy(isDefault = it)) },
+                    onChosenChange = { onUpdate(row.copy(isChosen = it)) }
+                )
+            }
         }
         Column {
-            rows.forEach { row -> CheckCell(row.isChosen, ChartToggleWidth) { onUpdate(row.copy(isChosen = it)) } }
+            rows.forEach { row ->
+                DateCell(row.firstCheckDate, row.firstCheckTime, FirstCheckWidth) { date, time ->
+                    onUpdate(row.copy(firstCheckDate = date, firstCheckTime = time))
+                }
+            }
         }
         Column {
-            rows.forEach { row -> DateCell(row.firstCheckDate, row.firstCheckTime, FirstCheckWidth) { d, t ->
-                onUpdate(row.copy(firstCheckDate = d, firstCheckTime = t))
-            } }
+            rows.forEach { row ->
+                DateCell(row.nextCheckDate, row.nextCheckTime, NextCheckWidth) { date, time ->
+                    onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time))
+                }
+            }
         }
-        Column {
-            rows.forEach { row -> DateCell(row.nextCheckDate, row.nextCheckTime, NextCheckWidth) { d, t ->
-                onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t))
-            } }
-        }
-        Column {
-            rows.forEach { row -> EditableCell(row.alarmPrice, PriceWidth) { onUpdate(row.copy(alarmPrice = it)) } }
-        }
-        Column {
-            rows.forEach { row -> EditableCell(row.alarmRsi, IndicatorWidth) { onUpdate(row.copy(alarmRsi = it)) } }
-        }
-        Column {
-            rows.forEach { row -> EditableCell(row.alarmStoch, IndicatorWidth) { onUpdate(row.copy(alarmStoch = it)) } }
-        }
-        Column {
-            rows.forEach { row -> EditableCell(row.alarmMacd, IndicatorWidth) { onUpdate(row.copy(alarmMacd = it)) } }
-        }
-        Column {
-            rows.forEach { row -> EditableCell(row.alarmMom, IndicatorWidth) { onUpdate(row.copy(alarmMom = it)) } }
-        }
-        Column {
-            rows.forEach { row -> DataCell(row.overChecksNum.toString(), CounterWidth) }
-        }
-        Column {
-            rows.forEach { row -> DataCell(row.overChecksTimes, CounterWidth) }
+        Column { rows.forEach { row -> EditableCell(row.alarmPrice, PriceWidth) { onUpdate(row.copy(alarmPrice = it)) } } }
+        Column { rows.forEach { row -> EditableCell(row.alarmRsi, IndicatorWidth) { onUpdate(row.copy(alarmRsi = it)) } } }
+        Column { rows.forEach { row -> EditableCell(row.alarmStoch, IndicatorWidth) { onUpdate(row.copy(alarmStoch = it)) } } }
+        Column { rows.forEach { row -> EditableCell(row.alarmMacd, IndicatorWidth) { onUpdate(row.copy(alarmMacd = it)) } } }
+        Column { rows.forEach { row -> EditableCell(row.alarmMom, IndicatorWidth) { onUpdate(row.copy(alarmMom = it)) } } }
+        Column { rows.forEach { row -> DataCell("", RegularChecksWidth) } }
+        Column { rows.forEach { row -> DataCell(row.overChecksTimes, OverCheckWidth) } }
+        Column { rows.forEach { row -> DataCell(row.overChecksNum.toString(), OverCheckWidth) } }
+    }
+}
+
+/** Keeps both existing chart toggles usable without introducing another grid column. */
+@Composable
+private fun ChartChoicesCell(
+    isDefault: Boolean,
+    isChosen: Boolean,
+    onDefaultChange: (Boolean) -> Unit,
+    onChosenChange: (Boolean) -> Unit
+) {
+    Row(Modifier.width(ChosenChartsWidth).height(RowHeight).border(0.5.dp, GridLine)) {
+        ChartChoice(isDefault, "Default chart", Modifier.weight(1f), onDefaultChange)
+        ChartChoice(isChosen, "Chosen chart", Modifier.weight(1f), onChosenChange)
+    }
+}
+
+@Composable
+private fun ChartChoice(checked: Boolean, label: String, modifier: Modifier, onChange: (Boolean) -> Unit) {
+    Box(
+        modifier.fillMaxHeight().clickable { onChange(!checked) }.semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Box(Modifier.size(13.dp).background(Color(0xFF2196F3), CircleShape), contentAlignment = Alignment.Center) {
+                Text("✓", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -268,16 +335,7 @@ private fun SymbolRow(
 @Composable
 private fun DataCell(text: String, width: androidx.compose.ui.unit.Dp) {
     Box(Modifier.width(width).height(RowHeight).border(0.5.dp, GridLine), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1)
-    }
-}
-
-@Composable
-private fun CheckCell(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) {
-    Box(Modifier.width(width).height(RowHeight).border(0.5.dp, GridLine).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(16.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) {
-            if (checked) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
+        Text(text, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
     }
 }
 
