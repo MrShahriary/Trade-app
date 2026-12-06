@@ -16,12 +16,10 @@ data class ChartRowEntity(
     val alarmTime: String = "", val alarmPrice: String = "",
     val alarmRsi: String = "", val alarmStoch: String = "",
     val alarmMacd: String = "", val alarmMom: String = "",
-    // فیلدهای ژورنال جدید
     val regularCheckNum: String = "", 
     val timesDate: String = "", val timesTime: String = "",
     val numbers: String = "",
     val periods: String = "",
-    // وضعیت آلارم برای نمایش در Df
     val hasTriggeredAlarm: Boolean = false 
 )
 
@@ -56,7 +54,7 @@ interface NotificationDao {
     suspend fun insertNotification(notification: NotificationEntity)
 }
 
-@Database(entities = [ChartRowEntity::class, NotificationEntity::class], version = 2, exportSchema = false)
+@Database(entities = [ChartRowEntity::class, NotificationEntity::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chartRowDao(): ChartRowDao
     abstract fun notificationDao(): NotificationDao
