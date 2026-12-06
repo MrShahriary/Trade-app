@@ -1,5 +1,6 @@
 package com.example.cryptoscanner
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -32,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -153,7 +157,53 @@ fun ExcelTableScreen(
 
 @Composable
 fun TableHeader() {
-    // ... (کد هدرها دقیقاً مثل قبل، برای صرفه جویی در فضا اینجا تکرار نمی‌شود، همان کد قبلی را کپی کنید)
+    Column {
+        Row(modifier = Modifier.height(25.dp)) {
+            HeaderCell("", W_Timeframe)
+            HeaderCell("", W_Symbol)
+            HeaderCell("", W_Check * 5)
+            HeaderCell("", W_Check * 5)
+            HeaderCell("Eye Care", W_Date + W_Alarm * 6, bg = Color(0xFF4CAF50))
+            HeaderCell("Stare to Monitor...", W_Alarm * 2, bg = Color.Red)
+        }
+        Row(modifier = Modifier.height(25.dp)) {
+            HeaderCell("", W_Timeframe)
+            HeaderCell("Symbols", W_Symbol)
+            HeaderCell("Default Charts", W_Check * 5)
+            HeaderCell("Chosen Charts", W_Check * 5)
+            HeaderCell("Firs check", W_Date, bg = Color.Yellow)
+            HeaderCell("Next Check", W_Date)
+            HeaderCell("ALARM", W_Alarm * 6, bg = Color(0xFF4CAF50))
+            HeaderCell("Over checks", W_Alarm, bg = Color(0xFFFFA500))
+            HeaderCell("Over trades", W_Alarm, bg = Color(0xFFFFA500))
+        }
+        Row(modifier = Modifier.height(25.dp)) {
+            HeaderCell("", W_Timeframe)
+            HeaderCell("", W_Symbol)
+            HeaderCell("", W_Check * 5)
+            HeaderCell("", W_Check * 5)
+            HeaderCell("(Time)", W_Date)
+            HeaderCell("(Time)", W_Date)
+            HeaderCell("(Price)", W_Alarm)
+            HeaderCell("(Indicator)", W_Alarm * 4, bg = Color(0xFF4CAF50))
+            HeaderCell("Numbers", W_Alarm)
+            HeaderCell("Times", W_Alarm)
+        }
+        Row(modifier = Modifier.height(25.dp)) {
+            HeaderCell("", W_Timeframe)
+            HeaderCell("", W_Symbol)
+            HeaderCell("", W_Check * 5)
+            HeaderCell("", W_Check * 5)
+            HeaderCell("Next Check", W_Date)
+            HeaderCell("Price", W_Alarm)
+            HeaderCell("RSI", W_Alarm)
+            HeaderCell("Stoch", W_Alarm)
+            HeaderCell("MACD", W_Alarm)
+            HeaderCell("Momentum", W_Alarm)
+            HeaderCell("Numbers", W_Alarm)
+            HeaderCell("Times", W_Alarm)
+        }
+    }
 }
 
 @Composable
@@ -175,6 +225,7 @@ fun SymbolRow(
     onOpenSymbol: (String) -> Unit
 ) {
     Row {
+        // ستون تایم‌فریم‌ها
         Column {
             rows.forEach { row ->
                 Box(Modifier.width(W_Timeframe).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
@@ -182,7 +233,8 @@ fun SymbolRow(
                 }
             }
         }
-        // ستون نام نماد که با کلیک روی آن به چارت می‌رویم
+        
+        // ستون نام نماد و دکمه حذف (ادغام شده با ارتفاع 200.dp)
         Box(Modifier.width(W_Symbol).height(200.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -192,14 +244,162 @@ fun SymbolRow(
                     color = Color.Blue,
                     modifier = Modifier.clickable { onOpenSymbol(symbol) }.padding(4.dp)
                 )
-                Box(Modifier.padding(top = 4.dp).size(20.dp).clip(CircleShape).background(Color.Red).clickable { onDelete() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(14.dp))
+                Box(Modifier.padding(top = 8.dp).size(24.dp).clip(CircleShape).background(Color.Red).clickable { onDelete() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(16.dp))
                 }
             }
         }
-        // ... (بقیه ستون‌ها مثل Default, Chosen, Date, Alarms دقیقاً مثل کد قبلی، با همان CellCheckbox, CellDate, CellEditable)
-        // برای جلوگیری از طولانی شدن، فرض کنید این بخش‌ها اینجا هستند.
+
+        // ستون‌های تیک و مقادیر
+        Column { rows.forEach { row -> CellCheckbox(row.isDefault, W_Check) { onUpdate(row.copy(isDefault = it)) } } }
+        Column { rows.forEach { row -> CellCheckbox(row.isChosen, W_Check) { onUpdate(row.copy(isChosen = it)) } } }
+        Column { rows.forEach { row -> CellDate(row.firstCheckDate, row.firstCheckTime, W_Date) { d, t -> onUpdate(row.copy(firstCheckDate = d, firstCheckTime = t)) } } }
+        Column { rows.forEach { row -> CellDate(row.nextCheckDate, row.nextCheckTime, W_Date) { d, t -> onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t)) } } }
+        Column { rows.forEach { row -> CellEditable(row.alarmPrice, W_Alarm) { onUpdate(row.copy(alarmPrice = it)) } } }
+        Column { rows.forEach { row -> CellEditable(row.alarmRsi, W_Alarm) { onUpdate(row.copy(alarmRsi = it)) } } }
+        Column { rows.forEach { row -> CellEditable(row.alarmStoch, W_Alarm) { onUpdate(row.copy(alarmStoch = it)) } } }
+        Column { rows.forEach { row -> CellEditable(row.alarmMacd, W_Alarm) { onUpdate(row.copy(alarmMacd = it)) } } }
+        Column { rows.forEach { row -> CellEditable(row.alarmMom, W_Alarm) { onUpdate(row.copy(alarmMom = it)) } } }
+        Column { rows.forEach { row -> CellText(row.overChecksNum.toString(), W_Alarm) } }
+        Column { rows.forEach { row -> CellText(row.overChecksTimes, W_Alarm) } }
     }
 }
 
-// ... (توابع CellCheckbox, CellText, CellEditable, CellDate, SettingsScreen, AddSymbolDialog دقیقاً مثل کدهایی که قبلاً دادم اینجا قرار می‌گیرند)
+@Composable
+fun CellCheckbox(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) {
+    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(18.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) {
+            if (checked) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun CellText(text: String, width: androidx.compose.ui.unit.Dp) {
+    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 10.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
+    var txt by remember { mutableStateOf(value) }
+    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
+        BasicTextField(value = txt, onValueChange = { txt = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp))
+    }
+}
+
+@Composable
+fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onChange: (String, String) -> Unit) {
+    var d by remember { mutableStateOf(date) }
+    var t by remember { mutableStateOf(time) }
+    Column(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), verticalArrangement = Arrangement.Center) {
+        BasicTextField(value = d, onValueChange = { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+        Divider(color = BorderGray, thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 4.dp))
+        BasicTextField(value = t, onValueChange = { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
+    }
+}
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("trade_app_settings", Context.MODE_PRIVATE) }
+
+    var rsiPeriod by remember { mutableStateOf(prefs.getString("rsi_period", "3") ?: "3") }
+    var stochK by remember { mutableStateOf(prefs.getString("stoch_k", "5") ?: "5") }
+    var stochD by remember { mutableStateOf(prefs.getString("stoch_d", "3") ?: "3") }
+    var momPeriod by remember { mutableStateOf(prefs.getString("mom_period", "3") ?: "3") }
+    var macdFast by remember { mutableStateOf(prefs.getString("macd_fast", "12") ?: "12") }
+    var macdSlow by remember { mutableStateOf(prefs.getString("macd_slow", "26") ?: "26") }
+    var macdSignal by remember { mutableStateOf(prefs.getString("macd_signal", "9") ?: "9") }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text("Indicator Periods", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Blue)
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        Row {
+            SettingInput("RSI", rsiPeriod, Modifier.weight(1f)) { rsiPeriod = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("Mom", momPeriod, Modifier.weight(1f)) { momPeriod = it }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row {
+            SettingInput("Stoch K", stochK, Modifier.weight(1f)) { stochK = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("Stoch D", stochD, Modifier.weight(1f)) { stochD = it }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row {
+            SettingInput("MACD Fast", macdFast, Modifier.weight(1f)) { macdFast = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("MACD Slow", macdSlow, Modifier.weight(1f)) { macdSlow = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("Signal", macdSignal, Modifier.weight(1f)) { macdSignal = it }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Button(
+            onClick = {
+                prefs.edit()
+                    .putString("rsi_period", rsiPeriod)
+                    .putString("stoch_k", stochK)
+                    .putString("stoch_d", stochD)
+                    .putString("mom_period", momPeriod)
+                    .putString("macd_fast", macdFast)
+                    .putString("macd_slow", macdSlow)
+                    .putString("macd_signal", macdSignal)
+                    .apply()
+                onBack()
+            },
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) {
+            Text("Save Settings", fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+fun SettingInput(label: String, value: String, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, fontSize = 10.sp) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier,
+        singleLine = true
+    )
+}
+
+@Composable
+fun AddSymbolDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredList = remember(searchQuery) {
+        if (searchQuery.isBlank()) allAvailableSymbols.take(20)
+        else allAvailableSymbols.filter { it.contains(searchQuery.uppercase()) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Symbol") },
+        text = {
+            Column {
+                OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, label = { Text("Search (BTC, EUR)") }, singleLine = true)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                    items(filteredList) { symbol ->
+                        Text(symbol, modifier = Modifier.fillMaxWidth().clickable { onAdd(symbol) }.padding(12.dp), fontSize = 14.sp)
+                        Divider(color = Color.LightGray, thickness = 0.5.dp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
