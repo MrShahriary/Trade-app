@@ -76,8 +76,9 @@ object DataFetcher {
             val result = JSONObject(body).getJSONObject("chart")
                 .getJSONArray("result").getJSONObject(0)
             val timestamps = result.getJSONArray("timestamp")
-            val quote = result.getJSONObject("indicators").getJSONObject("quote")
-                .getJSONArray(0)
+            val quote = result.getJSONObject("indicators")
+                .getJSONArray("quote")
+                .getJSONObject(0)
 
             val opens = quote.getJSONArray("open")
             val highs = quote.getJSONArray("high")
