@@ -29,7 +29,6 @@ class TradeViewModel(
                 val defaults = listOf("EURUSD", "GBPUSD", "XAUUSD", "US30", "UT100", "BTCUSDT")
                 defaults.forEach { addSymbol(it) }
             } else if (updateFirstCheck) {
-                // آپدیت کردن First Check برای همه نمادها
                 chartDao.getAll().first().forEach { row ->
                     chartDao.update(row.copy(firstCheckDate = today, firstCheckTime = now))
                 }
@@ -56,14 +55,10 @@ class TradeViewModel(
         viewModelScope.launch { chartDao.deleteBySymbol(symbol) }
     }
 
-    // این تابع آلارم را تریگر می‌کند (فعلاً برای تست)
     fun triggerAlarm(row: ChartRowEntity, alarmName: String) {
         viewModelScope.launch {
-            // ۱. علامت‌گذاری در دیتابیس
             chartDao.update(row.copy(hasTriggeredAlarm = true))
-            // ۲. ذخیره در تاریخچه
             notifDao.insertNotification(NotificationEntity(symbol = row.symbol, timeframe = row.timeframe, alarmName = alarmName))
-            // ۳. ارسال نوتیفیکیشن سیستم
             NotificationHelper.showNotification(context, row.symbol, row.timeframe, alarmName)
         }
     }
