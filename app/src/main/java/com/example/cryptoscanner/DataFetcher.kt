@@ -76,7 +76,8 @@ object DataFetcher {
             val result = JSONObject(body).getJSONObject("chart")
                 .getJSONArray("result").getJSONObject(0)
             val timestamps = result.getJSONArray("timestamp")
-            val quote = result.getJSONObject("indicators").getJSONObject("quote").getJSONArray(0)
+            val quote = result.getJSONObject("indicators").getJSONObject("quote")
+                .getJSONArray(0)
 
             val opens = quote.getJSONArray("open")
             val highs = quote.getJSONArray("high")
@@ -90,9 +91,9 @@ object DataFetcher {
                 candles.add(
                     Candle(
                         time = timestamps.getLong(i) * 1000,
-                        open = opens.getDouble(i),
-                        high = highs.getDouble(i),
-                        low = lows.getDouble(i),
+                        open = if (opens.isNull(i)) 0.0 else opens.getDouble(i),
+                        high = if (highs.isNull(i)) 0.0 else highs.getDouble(i),
+                        low = if (lows.isNull(i)) 0.0 else lows.getDouble(i),
                         close = closes.getDouble(i),
                         volume = if (volumes.isNull(i)) 0.0 else volumes.getDouble(i)
                     )
