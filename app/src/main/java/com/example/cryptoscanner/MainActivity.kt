@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,9 +50,9 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 val viewModel: TradeViewModel = viewModel(factory = TradeViewModelFactory(db.chartRowDao()))
                 LaunchedEffect(Unit) { viewModel.checkAndInsertDefaults() }
-                
+
                 var showSettings by remember { mutableStateOf(false) }
-                
+
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
                     if (showSettings) {
                         SettingsScreen(onBack = { showSettings = false })
@@ -248,7 +249,7 @@ fun CellText(text: String, width: androidx.compose.ui.unit.Dp) {
 fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
     var txt by remember { mutableStateOf(value) }
     Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-        BasicTextField(value = txt, onValueChange = { txt = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp))
+        BasicTextField(value = txt, onValueChange = { txt = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
     }
 }
 
@@ -257,9 +258,9 @@ fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onC
     var d by remember { mutableStateOf(date) }
     var t by remember { mutableStateOf(time) }
     Column(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), verticalArrangement = Arrangement.Center) {
-        BasicTextField(value = d, onValueChange = { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+        BasicTextField(value = d, onValueChange = { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth())
         Divider(color = BorderGray, thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 4.dp))
-        BasicTextField(value = t, onValueChange = { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
+        BasicTextField(value = t, onValueChange = { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -271,7 +272,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("trade_app_settings", Context.MODE_PRIVATE) }
 
-    // متغیرهای وضعیت (State) که مقدار اولیه خود را از SharedPreferences می‌خوانند
     var rsiPeriod by remember { mutableStateOf(prefs.getString("rsi_period", "3") ?: "3") }
     var stochK by remember { mutableStateOf(prefs.getString("stoch_k", "5") ?: "5") }
     var stochD by remember { mutableStateOf(prefs.getString("stoch_d", "3") ?: "3") }
@@ -297,7 +297,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         Text("Indicator Periods", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Blue)
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         Row {
             SettingInput("RSI Period", rsiPeriod, Modifier.weight(1f)) { rsiPeriod = it }
             Spacer(Modifier.width(8.dp))
@@ -329,7 +329,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Spacer(Modifier.width(16.dp))
             Button(onClick = { chartType = "Renko" }, colors = ButtonDefaults.buttonColors(containerColor = if(chartType=="Renko") Color.Green else Color.Gray)) { Text("Renko") }
         }
-        
+
         if (chartType == "Candle") {
             Spacer(modifier = Modifier.height(8.dp))
             Row {
@@ -352,7 +352,6 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         Button(
             onClick = {
-                // ذخیره تمام مقادیر در SharedPreferences
                 prefs.edit()
                     .putString("rsi_period", rsiPeriod)
                     .putString("stoch_k", stochK)
@@ -378,7 +377,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 }
 
-// کامپوزبل کمکی برای فیلدهای ورودی تنظیمات
 @Composable
 fun SettingInput(label: String, value: String, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
     OutlinedTextField(
