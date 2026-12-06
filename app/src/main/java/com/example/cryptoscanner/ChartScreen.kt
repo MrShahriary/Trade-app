@@ -30,9 +30,7 @@ fun SymbolChartScreen(symbol: String, onBack: () -> Unit) {
         val data = mutableMapOf<String, List<Candle>>()
         for (tf in timeframes) {
             val candles = DataFetcher.fetchCandles(symbol, tf)
-            if (candles.isNotEmpty()) {
-                data[tf] = candles
-            }
+            if (candles.isNotEmpty()) data[tf] = candles
         }
         chartsData = data
         isLoading = false
@@ -43,8 +41,14 @@ fun SymbolChartScreen(symbol: String, onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Text("$symbol Charts", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+            }
+            Text(
+                "$symbol Charts",
+                fontSize = 18.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+            )
         }
         Divider(color = Color.LightGray, thickness = 1.dp)
 
@@ -57,25 +61,36 @@ fun SymbolChartScreen(symbol: String, onBack: () -> Unit) {
                 items(timeframes) { tf ->
                     val candles = chartsData[tf]
                     if (candles != null) {
-                        Text(tf.uppercase(), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+                        Text(
+                            tf.uppercase(),
+                            fontSize = 16.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                         AndroidView(
-                            factory = { context -> CandleStickChart(context).apply {
-                                description.isEnabled = false
-                                setDrawGridBackground(false)
-                                xAxis.position = XAxis.XAxisPosition.BOTTOM
-                                axisRight.isEnabled = false
-                            } },
+                            factory = { context ->
+                                CandleStickChart(context).apply {
+                                    description.isEnabled = false
+                                    setDrawGridBackground(false)
+                                    xAxis.position = XAxis.XAxisPosition.BOTTOM
+                                    axisRight.isEnabled = false
+                                }
+                            },
                             update = { chart ->
                                 val entries = candles.mapIndexed { index, candle ->
-                                    CandleEntry(index.toFloat(), candle.high.toFloat(), candle.low.toFloat(), candle.open.toFloat(), candle.close.toFloat())
+                                    CandleEntry(
+                                        index.toFloat(),
+                                        candle.high.toFloat(),
+                                        candle.low.toFloat(),
+                                        candle.open.toFloat(),
+                                        candle.close.toFloat()
+                                    )
                                 }
                                 val dataSet = CandleDataSet(entries, "$symbol $tf").apply {
                                     color = Color.DarkGray.hashCode()
                                     shadowColor = Color.Gray.hashCode()
                                     decreasingColor = Color.Red.hashCode()
                                     increasingColor = Color.Green.hashCode()
-                                    decreasingPaintStyle = com.github.mikephil.charting.data.CandleDataSet.FILL
-                                    increasingPaintStyle = com.github.mikephil.charting.data.CandleDataSet.FILL
                                     neutralColor = Color.Blue.hashCode()
                                     setDrawValues(false)
                                 }
@@ -85,7 +100,11 @@ fun SymbolChartScreen(symbol: String, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().height(250.dp)
                         )
                     } else {
-                        Text("No data for ${tf.uppercase()}", color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+                        Text(
+                            "No data for ${tf.uppercase()}",
+                            color = Color.Red,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
                     }
                 }
             }
