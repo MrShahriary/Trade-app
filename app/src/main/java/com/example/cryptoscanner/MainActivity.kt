@@ -339,7 +339,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Row {
-            SettingInput("MACD Fast", macdFast, Modifier.weight(1f))
+            SettingInput("MACD Fast", macdFast, Modifier.weight(1f)) { macdFast = it }
             Spacer(Modifier.width(8.dp))
             SettingInput("MACD Slow", macdSlow, Modifier.weight(1f)) { macdSlow = it }
             Spacer(Modifier.width(8.dp))
