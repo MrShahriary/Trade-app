@@ -10,13 +10,12 @@ import androidx.core.app.NotificationCompat
 
 object NotificationHelper {
     private const val CHANNEL_ID = "trade_app_alarms"
-    private const val CHANNEL_NAME = "Trade Alarms"
 
     fun showNotification(context: Context, symbol: String, timeframe: String, alarmName: String) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH)
+            val channel = NotificationChannel(CHANNEL_ID, "Trade Alarms", NotificationManager.IMPORTANCE_HIGH)
             notificationManager.createNotificationChannel(channel)
         }
 
