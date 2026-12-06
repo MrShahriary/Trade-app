@@ -1,5 +1,6 @@
 package com.example.cryptoscanner
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -36,7 +37,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.github.mikephil.charting.charts.CandleStickChart
+import com.github.mikephil.charting.components.XAxis
+import com.github.mikephil.charting.data.CandleData
+import com.github.mikephil.charting.data.CandleDataSet
+import com.github.mikephil.charting.data.CandleEntry
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,9 +57,8 @@ class MainActivity : ComponentActivity() {
                 var showChartsScreen by remember { mutableStateOf(false) }
                 var showNotificationsScreen by remember { mutableStateOf(false) }
                 var selectedSymbol by remember { mutableStateOf("") }
-                var chartFilter by remember { mutableStateOf("Df") } // "Df" یا "Ch"
+                var chartFilter by remember { mutableStateOf("Df") } 
                 
-                // دیالوگ آپدیت First Check
                 var showFirstCheckDialog by remember { mutableStateOf(true) }
                 if (showFirstCheckDialog) {
                     AlertDialog(
@@ -60,16 +66,10 @@ class MainActivity : ComponentActivity() {
                         title = { Text("Update First Check") },
                         text = { Text("Do you want to update the First Check time for all symbols to now?") },
                         confirmButton = {
-                            TextButton(onClick = { 
-                                viewModel.checkAndInsertDefaults(true)
-                                showFirstCheckDialog = false 
-                            }) { Text("Yes") }
+                            TextButton(onClick = { viewModel.checkAndInsertDefaults(true); showFirstCheckDialog = false }) { Text("Yes") }
                         },
                         dismissButton = {
-                            TextButton(onClick = { 
-                                viewModel.checkAndInsertDefaults(false)
-                                showFirstCheckDialog = false 
-                            }) { Text("No") }
+                            TextButton(onClick = { viewModel.checkAndInsertDefaults(false); showFirstCheckDialog = false }) { Text("No") }
                         }
                     )
                 }
@@ -78,24 +78,15 @@ class MainActivity : ComponentActivity() {
                     when {
                         showSettings -> SettingsScreen(onBack = { showSettings = false })
                         showNotificationsScreen -> NotificationsScreen(viewModel, onBack = { showNotificationsScreen = false }, onOpenChart = { sym, tf ->
-                            selectedSymbol = sym
-                            chartFilter = "Specific" // برای نمایش یک تایم‌فریم خاص
-                            showNotificationsScreen = false
-                            showChartsScreen = true
+                            selectedSymbol = sym; chartFilter = tf; showNotificationsScreen = false; showChartsScreen = true
                         })
-                        showChartsScreen -> SymbolChartScreen(
-                            symbol = selectedSymbol, 
-                            filterType = chartFilter,
-                            onBack = { showChartsScreen = false }
-                        )
+                        showChartsScreen -> SymbolChartScreen(viewModel = viewModel, symbol = selectedSymbol, filterType = chartFilter, onBack = { showChartsScreen = false })
                         else -> ExcelTableScreen(
                             viewModel = viewModel, 
                             onOpenSettings = { showSettings = true },
                             onOpenNotifications = { showNotificationsScreen = true },
                             onOpenChart = { symbol, filter -> 
-                                selectedSymbol = symbol
-                                chartFilter = filter
-                                showChartsScreen = true 
+                                selectedSymbol = symbol; chartFilter = filter; showChartsScreen = true 
                             }
                         )
                     }
@@ -122,36 +113,27 @@ fun ExcelTableScreen(
 ) {
     val groupedSymbols by viewModel.groupedSymbols.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
-
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().height(50.dp).background(Color(0xFFF0F0F0)).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Trade App", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             Row {
-                IconButton(onClick = onOpenNotifications) {
-                    Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = Color.DarkGray)
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.DarkGray)
-                }
+                IconButton(onClick = onOpenNotifications) { Icon(Icons.Default.Notifications, contentDescription = "Notifications") }
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
             }
         }
-
         if (showAddDialog) {
             AddSymbolDialog(onDismiss = { showAddDialog = false }, onAdd = { sym -> viewModel.addSymbol(sym); showAddDialog = false })
         }
-
         Box(
             modifier = Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(0.5f, 3f)
-                    offset += pan
+                    scale = (scale * zoom).coerceIn(0.5f, 3f); offset += pan
                 }
             }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)
         ) {
@@ -161,12 +143,7 @@ fun ExcelTableScreen(
                         TableHeader()
                         LazyColumn {
                             items(groupedSymbols.entries.toList()) { (symbol, rows) ->
-                                SymbolRow(
-                                    symbol = symbol, rows = rows, 
-                                    onUpdate = { viewModel.updateRow(it) }, 
-                                    onDelete = { viewModel.deleteSymbol(symbol) },
-                                    onOpenChart = onOpenChart
-                                )
+                                SymbolRow(symbol, rows, onUpdate = { viewModel.updateRow(it) }, onDelete = { viewModel.deleteSymbol(symbol) }, onOpenChart = onOpenChart)
                                 Divider(color = Color.Black, thickness = 1.dp)
                             }
                             item {
@@ -223,8 +200,6 @@ fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, bg: Color = Col
 fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEntity) -> Unit, onDelete: () -> Unit, onOpenChart: (String, String) -> Unit) {
     Row {
         Column { rows.forEach { row -> Box(Modifier.width(W_Timeframe).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) { Text(row.timeframe, fontSize = 10.sp, fontWeight = FontWeight.Bold) } } }
-        
-        // ستون نماد (نام، Df، Ch، حذف)
         Box(Modifier.width(W_Symbol).height(200.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
                 Text(symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -237,11 +212,8 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
                 }
             }
         }
-
         Column { rows.forEach { row -> CellCheckbox(row.isDefault, W_Check) { onUpdate(row.copy(isDefault = it)) } } }
         Column { rows.forEach { row -> CellCheckbox(row.isChosen, W_Check) { onUpdate(row.copy(isChosen = it)) } } }
-        
-        // First Check (بدون خط جداکننده)
         Column { rows.forEach { row -> 
             var d by remember { mutableStateOf(row.firstCheckDate) }
             var t by remember { mutableStateOf(row.firstCheckTime) }
@@ -250,15 +222,12 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
                 BasicTextField(value = t, onValueChange = { t = it; onUpdate(row.copy(firstCheckTime = it)) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
             }
         } }
-
         Column { rows.forEach { row -> CellDate(row.nextCheckDate, row.nextCheckTime, W_Date) { d, t -> onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmPrice, W_Alarm) { onUpdate(row.copy(alarmPrice = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmRsi, W_Alarm) { onUpdate(row.copy(alarmRsi = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmStoch, W_Alarm) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMacd, W_Alarm) { onUpdate(row.copy(alarmMacd = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMom, W_Alarm) { onUpdate(row.copy(alarmMom = it)) } } }
-        
-        // ژورنال
         Column { rows.forEach { row -> CellEditable(row.numbers, W_Alarm) { onUpdate(row.copy(numbers = it)) } } }
         Column { rows.forEach { row -> CellDate(row.timesDate, row.timesTime, W_Alarm) { d, t -> onUpdate(row.copy(timesDate = d, timesTime = t)) } } }
         Column { rows.forEach { row -> CellEditable(row.periods, W_Alarm) { onUpdate(row.copy(periods = it)) } } }
@@ -313,5 +282,177 @@ fun NotificationsScreen(viewModel: TradeViewModel, onBack: () -> Unit, onOpenCha
     }
 }
 
-// فایل‌های باقی مانده (SettingsScreen, AddSymbolDialog, ChartScreen) همان‌طور که قبلاً بودند باقی می‌مانند.
-// فقط در ChartScreen باید منطق فیلتر کردن (filterType) را پیاده‌سازی کنیم.
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("trade_app_settings", Context.MODE_PRIVATE) }
+
+    var rsiPeriod by remember { mutableStateOf(prefs.getString("rsi_period", "3") ?: "3") }
+    var stochK by remember { mutableStateOf(prefs.getString("stoch_k", "5") ?: "5") }
+    var stochD by remember { mutableStateOf(prefs.getString("stoch_d", "3") ?: "3") }
+    var momPeriod by remember { mutableStateOf(prefs.getString("mom_period", "3") ?: "3") }
+    var macdFast by remember { mutableStateOf(prefs.getString("macd_fast", "12") ?: "12") }
+    var macdSlow by remember { mutableStateOf(prefs.getString("macd_slow", "26") ?: "26") }
+    var macdSignal by remember { mutableStateOf(prefs.getString("macd_signal", "9") ?: "9") }
+
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text("Indicator Periods", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Blue)
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        Row {
+            SettingInput("RSI", rsiPeriod, Modifier.weight(1f)) { rsiPeriod = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("Mom", momPeriod, Modifier.weight(1f)) { momPeriod = it }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row {
+            SettingInput("Stoch K", stochK, Modifier.weight(1f)) { stochK = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("Stoch D", stochD, Modifier.weight(1f)) { stochD = it }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row {
+            SettingInput("MACD Fast", macdFast, Modifier.weight(1f)) { macdFast = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("MACD Slow", macdSlow, Modifier.weight(1f)) { macdSlow = it }
+            Spacer(Modifier.width(8.dp))
+            SettingInput("Signal", macdSignal, Modifier.weight(1f)) { macdSignal = it }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Button(
+            onClick = {
+                prefs.edit()
+                    .putString("rsi_period", rsiPeriod)
+                    .putString("stoch_k", stochK)
+                    .putString("stoch_d", stochD)
+                    .putString("mom_period", momPeriod)
+                    .putString("macd_fast", macdFast)
+                    .putString("macd_slow", macdSlow)
+                    .putString("macd_signal", macdSignal)
+                    .apply()
+                onBack()
+            },
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) {
+            Text("Save Settings", fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+fun SettingInput(label: String, value: String, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, label = { Text(label, fontSize = 10.sp) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = modifier, singleLine = true
+    )
+}
+
+@Composable
+fun AddSymbolDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredList = remember(searchQuery) {
+        if (searchQuery.isBlank()) allAvailableSymbols.take(20) else allAvailableSymbols.filter { it.contains(searchQuery.uppercase()) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Symbol") },
+        text = {
+            Column {
+                OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, label = { Text("Search (BTC, EUR)") }, singleLine = true)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                    items(filteredList) { symbol ->
+                        Text(symbol, modifier = Modifier.fillMaxWidth().clickable { onAdd(symbol) }.padding(12.dp), fontSize = 14.sp)
+                        Divider(color = Color.LightGray, thickness = 0.5.dp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun SymbolChartScreen(viewModel: TradeViewModel, symbol: String, filterType: String, onBack: () -> Unit) {
+    val groupedSymbols by viewModel.groupedSymbols.collectAsState()
+    val rowsForSymbol = groupedSymbols[symbol] ?: emptyList()
+    
+    // فیلتر کردن تایم‌فریم‌ها بر اساس Df یا Ch
+    val timeframesToShow = remember(rowsForSymbol, filterType) {
+        when (filterType) {
+            "Df" -> rowsForSymbol.filter { it.isChosen && it.hasTriggeredAlarm }.map { it.timeframe }
+            "Ch" -> rowsForSymbol.filter { it.isChosen }.map { it.timeframe }
+            else -> listOf(filterType) // اگر روی نوتیفیکیشن کلیک شده باشد
+        }
+    }
+
+    var chartsData by remember { mutableStateOf<Map<String, List<Candle>>>(emptyMap()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(symbol, timeframesToShow) {
+        isLoading = true
+        val data = mutableMapOf<String, List<Candle>>()
+        for (tf in timeframesToShow) {
+            val candles = DataFetcher.fetchCandles(symbol, tf.lowercase())
+            if (candles.isNotEmpty()) {
+                data[tf] = candles
+            }
+        }
+        chartsData = data
+        isLoading = false
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+            Text("$symbol Charts ($filterType)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        Divider(color = Color.LightGray, thickness = 1.dp)
+
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (timeframesToShow.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No charts available for this filter.", color = Color.Gray) }
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                items(timeframesToShow) { tf ->
+                    val candles = chartsData[tf]
+                    if (candles != null) {
+                        Text(tf, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+                        AndroidView(
+                            factory = { context -> CandleStickChart(context).apply {
+                                description.isEnabled = false; setDrawGridBackground(false)
+                                xAxis.position = XAxis.XAxisPosition.BOTTOM; axisRight.isEnabled = false
+                            } },
+                            update = { chart ->
+                                val entries = candles.mapIndexed { index, candle ->
+                                    CandleEntry(index.toFloat(), candle.high.toFloat(), candle.low.toFloat(), candle.open.toFloat(), candle.close.toFloat())
+                                }
+                                val dataSet = CandleDataSet(entries, "$symbol $tf").apply {
+                                    color = Color.DarkGray.hashCode(); shadowColor = Color.Gray.hashCode()
+                                    decreasingColor = Color.Red.hashCode(); increasingColor = Color.Green.hashCode()
+                                    decreasingPaintStyle = com.github.mikephil.charting.data.CandleDataSet.FILL
+                                    increasingPaintStyle = com.github.mikephil.charting.data.CandleDataSet.FILL
+                                    neutralColor = Color.Blue.hashCode(); setDrawValues(false)
+                                }
+                                chart.data = CandleData(dataSet); chart.invalidate()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(250.dp)
+                        )
+                    } else {
+                        Text("No data for $tf", color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
+                    }
+                }
+            }
+        }
+    }
+}
