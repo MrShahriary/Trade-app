@@ -4,43 +4,42 @@ import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "symbols")
-data class SymbolEntity(
+@Entity(tableName = "chart_rows")
+data class ChartRowEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val symbol: String,
-    val d5m: Boolean = false, val d15m: Boolean = false, val d1h: Boolean = false, val d4h: Boolean = false, val d1d: Boolean = false,
-    val c5m: Boolean = false, val c15m: Boolean = false, val c1h: Boolean = false, val c4h: Boolean = false, val c1d: Boolean = false,
+    val timeframe: String, // "5m", "15m", "1h", "4h", "1d"
+    val isDefault: Boolean = false,
+    val isChosen: Boolean = false,
     val firstCheckDate: String = "", val firstCheckTime: String = "",
     val nextCheckDate: String = "", val nextCheckTime: String = "",
     val alarmTime: String = "", val alarmPrice: String = "",
-    val alarmRsi: String = "", val alarmRsiAfterClose: Boolean = true,
-    val alarmStoch: String = "", val alarmStochAfterClose: Boolean = true,
-    val alarmMacd: String = "", val alarmMacdAfterClose: Boolean = true,
-    val alarmMom: String = "", val alarmMomAfterClose: Boolean = true,
-    val overChecksCount: Int = 0, val overChecksTimes: String = ""
+    val alarmRsi: String = "", val alarmStoch: String = "",
+    val alarmMacd: String = "", val alarmMom: String = "",
+    val overChecksNum: Int = 0, val overChecksTimes: String = ""
 )
 
 @Dao
-interface SymbolDao {
-    @Query("SELECT * FROM symbols ORDER BY id ASC")
-    fun getAll(): Flow<List<SymbolEntity>>
-
-    @Query("SELECT COUNT(*) FROM symbols")
-    suspend fun getCount(): Int
+interface ChartRowDao {
+    @Query("SELECT * FROM chart_rows ORDER BY symbol ASC, id ASC")
+    fun getAll(): Flow<List<ChartRowEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(symbol: SymbolEntity)
+    suspend fun insert(row: ChartRowEntity)
 
     @Update
-    suspend fun update(symbol: SymbolEntity)
+    suspend fun update(row: ChartRowEntity)
 
-    @Delete
-    suspend fun delete(symbol: SymbolEntity)
+    @Query("DELETE FROM chart_rows WHERE symbol = :symbol")
+    suspend fun deleteBySymbol(symbol: String)
+
+    @Query("SELECT COUNT(*) FROM chart_rows")
+    suspend fun getCount(): Int
 }
 
-@Database(entities = [SymbolEntity::class], version = 1, exportSchema = false)
+@Database(entities = [ChartRowEntity::class], version = 1, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
-    abstract fun symbolDao(): SymbolDao
+    abstract fun chartRowDao(): ChartRowDao
 
     companion object {
         @Volatile
