@@ -1,3 +1,91 @@
 package com.example.cryptoscanner
 
-// Room entities, DAO, and AppDatabase are defined in AppDatabase.kt.
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+
+data class Candle(
+    val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double
+)
+
+object DataFetcher {
+    private val client = OkHttpClient()
+
+    suspend fun fetchCandles(symbol: String, timeframe: String, limit: Int = 100): List<Candle> = withContext(Dispatchers.IO) {
+        if (symbol.contains("USDT")) {
+            fetchKuCoin(symbol, timeframe, limit)
+        } else {
+            fetchYahoo(symbol, timeframe)
+        }
+    }
+
+    private fun fetchKuCoin(symbol: String, timeframe: String, limit: Int): List<Candle> {
+        val kcTimeframe = when(timeframe) {
+            "1m" -> "1min"; "5m" -> "5min"; "15m" -> "15min"
+            "1h" -> "1hour"; "4h" -> "4hour"; "1d" -> "1day"
+            else -> "15min"
+        }
+        val kcSymbol = if (symbol.contains("-")) symbol else symbol.replace("USDT", "-USDT")
+        val url = "https://api.kucoin.com/api/v1/market/candles?type=$kcTimeframe&symbol=$kcSymbol"
+        val request = Request.Builder().url(url).build()
+
+        try {
+            val response = client.newCall(request).execute()
+            val body = response.body?.string() ?: return emptyList()
+            val data = JSONObject(body).getJSONArray("data")
+            val candles = mutableListOf<Candle>()
+            for (i in 0 until data.length()) {
+                val item = data.getJSONArray(i)
+                candles.add(Candle(item.getString(0).toLong() * 1000, item.getString(1).toDouble(), item.getString(3).toDouble(), item.getString(4).toDouble(), item.getString(2).toDouble(), item.getString(5).toDouble()))
+            }
+            return candles.reversed().takeLast(limit)
+        } catch (e: Exception) { return emptyList() }
+    }
+
+    private fun fetchYahoo(symbol: String, timeframe: String): List<Candle> {
+        val ySymbol = if (symbol.length == 6) "${symbol}=X" else symbol
+        val interval = when(timeframe) {
+            "1m" -> "1m"; "5m" -> "5m"; "15m" -> "15m"
+            "1h", "4h" -> "60m"
+            "1d" -> "1d"
+            else -> "15m"
+        }
+        val url = "https://query1.finance.yahoo.com/v8/finance/chart/$ySymbol?interval=$interval&range=1mo"
+        val request = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
+
+        try {
+            val response = client.newCall(request).execute()
+            val body = response.body?.string() ?: return emptyList()
+            val result = JSONObject(body).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+            val timestamps = result.getJSONArray("timestamp")
+            val quote = result.getJSONObject("indicators").getJSONObject("quote").getJSONArray(0)
+            
+            val opens = quote.getJSONArray("open")
+            val highs = quote.getJSONArray("high")
+            val lows = quote.getJSONArray("low")
+            val closes = quote.getJSONArray("close")
+            val volumes = quote.getJSONArray("volume")
+
+            val candles = mutableListOf<Candle>()
+            for (i in 0 until timestamps.length()) {
+                if (closes.isNull(i)) continue
+                candles.add(Candle(
+                    time = timestamps.getLong(i) * 1000,
+                    open = opens.getDouble(i),
+                    high = highs.getDouble(i),
+                    low = lows.getDouble(i),
+                    close = closes.getDouble(i),
+                    volume = if (volumes.isNull(i)) 0.0 else volumes.getDouble(i)
+                ))
+            }
+            return candles.takeLast(100)
+        } catch (e: Exception) { 
+            e.printStackTrace()
+            return emptyList() 
+        }
+    }
+}
