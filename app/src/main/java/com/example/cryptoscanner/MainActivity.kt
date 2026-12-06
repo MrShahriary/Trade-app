@@ -207,7 +207,7 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
                 }
             }
         }
-        Box(Modifier.width(W_Symbol).height(5 * 40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(W_Symbol).height(200.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(symbol, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Box(Modifier.padding(top = 4.dp).size(20.dp).clip(CircleShape).background(Color.Red).clickable { onDelete() }, contentAlignment = Alignment.Center) {
