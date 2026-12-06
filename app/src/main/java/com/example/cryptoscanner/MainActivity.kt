@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,6 +87,7 @@ private val HeaderHeight = 112.dp
 private val GridLine = Color(0xFFD6D6D6)
 private val TableWidth = SymbolWidth + TimeframeWidth + ChosenChartsWidth + FirstCheckWidth + NextCheckWidth + PriceWidth + IndicatorWidth * 4 + RegularChecksWidth + OverCheckWidth * 2
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ExcelTableScreen(
     viewModel: TradeViewModel,
