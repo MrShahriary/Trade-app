@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,10 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -48,24 +44,20 @@ class MainActivity : ComponentActivity() {
         val db = AppDatabase.getDatabase(applicationContext)
         setContent {
             MaterialTheme {
-                val viewModel: TradeViewModel = viewModel(factory = TradeViewModelFactory(db.chartRowDao()))
-                LaunchedEffect(Unit) { viewModel.checkAndInsertDefaults() }
-                
+                val tradeViewModel: TradeViewModel = viewModel(factory = TradeViewModelFactory(db.chartRowDao()))
+                LaunchedEffect(Unit) { tradeViewModel.checkAndInsertDefaults() }
                 var showSettings by remember { mutableStateOf(false) }
-                var showChartsScreen by remember { mutableStateOf(false) }
+                var showCharts by remember { mutableStateOf(false) }
                 var selectedSymbol by remember { mutableStateOf("") }
-                
-                Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+
+                Surface(Modifier.fillMaxSize(), color = Color.White) {
                     when {
                         showSettings -> SettingsScreen(onBack = { showSettings = false })
-                        showChartsScreen -> SymbolChartScreen(symbol = selectedSymbol, onBack = { showChartsScreen = false })
+                        showCharts -> SymbolChartScreen(selectedSymbol, onBack = { showCharts = false })
                         else -> ExcelTableScreen(
-                            viewModel = viewModel, 
+                            viewModel = tradeViewModel,
                             onOpenSettings = { showSettings = true },
-                            onOpenSymbol = { symbol -> 
-                                selectedSymbol = symbol
-                                showChartsScreen = true 
-                            }
+                            onOpenSymbol = { symbol -> selectedSymbol = symbol; showCharts = true }
                         )
                     }
                 }
@@ -74,76 +66,67 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-val allAvailableSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "BTCUSDT", "ETHUSDT", "SOLUSDT")
-val W_Timeframe = 50.dp
-val W_Symbol = 80.dp
-val W_Check = 40.dp
-val W_Date = 60.dp
-val W_Alarm = 50.dp
-val BorderGray = Color(0xFFB0B0B0)
+private val allAvailableSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "UT100", "BTCUSDT", "ETHUSDT", "SOLUSDT")
+private val SymbolWidth = 52.dp
+private val TimeframeWidth = 82.dp
+private val ChartToggleWidth = 41.dp
+private val FirstCheckWidth = 82.dp
+private val NextCheckWidth = 105.dp
+private val PriceWidth = 44.dp
+private val IndicatorWidth = 49.dp
+private val CounterWidth = 54.dp
+private val RowHeight = 28.dp
+private val GridLine = Color(0xFFB7B7B7)
 
 @Composable
 fun ExcelTableScreen(
-    viewModel: TradeViewModel, 
+    viewModel: TradeViewModel,
     onOpenSettings: () -> Unit,
     onOpenSymbol: (String) -> Unit
 ) {
     val groupedSymbols by viewModel.groupedSymbols.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
 
-    var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(50.dp).background(Color(0xFFF0F0F0)).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().height(40.dp).background(Color(0xFFF3F3F3)).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Trade App", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-            IconButton(onClick = onOpenSettings) {
+            Text("Trade App", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Color.DarkGray)
             }
         }
 
         if (showAddDialog) {
-            AddSymbolDialog(onDismiss = { showAddDialog = false }, onAdd = { sym -> viewModel.addSymbol(sym); showAddDialog = false })
+            AddSymbolDialog(
+                onDismiss = { showAddDialog = false },
+                onAdd = { symbol -> viewModel.addSymbol(symbol); showAddDialog = false }
+            )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        scale = (scale * zoom).coerceIn(0.5f, 3f)
-                        offset += pan
-                    }
-                }
-                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)
-        ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Box(modifier = Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
-                    Column {
-                        TableHeader()
-                        LazyColumn {
-                            items(groupedSymbols.entries.toList()) { (symbol, rows) ->
-                                SymbolRow(
-                                    symbol = symbol, 
-                                    rows = rows, 
-                                    onUpdate = { viewModel.updateRow(it) }, 
-                                    onDelete = { viewModel.deleteSymbol(symbol) },
-                                    onOpenSymbol = onOpenSymbol
-                                )
-                                Divider(color = Color.Black, thickness = 1.dp)
-                            }
-                            item {
-                                Row {
-                                    Box(Modifier.width(W_Timeframe).height(40.dp).border(0.5.dp, BorderGray))
-                                    Box(Modifier.width(W_Symbol).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-                                        Box(
-                                            Modifier.size(24.dp).background(Color(0xFF4CAF50), CircleShape).clickable { showAddDialog = true },
-                                            contentAlignment = Alignment.Center
-                                        ) { Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White) }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            // Header stays fixed while only the table body scrolls vertically.
+            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+                Column {
+                    TableHeader()
+                    LazyColumn {
+                        items(groupedSymbols.entries.toList(), key = { it.key }) { (symbol, rows) ->
+                            SymbolRow(
+                                symbol = symbol,
+                                rows = rows,
+                                onUpdate = viewModel::updateRow,
+                                onDelete = { viewModel.deleteSymbol(symbol) },
+                                onOpenSymbol = onOpenSymbol
+                            )
+                            Divider(color = Color.Black, thickness = 1.dp)
+                        }
+                        item {
+                            Row {
+                                Box(Modifier.width(SymbolWidth + TimeframeWidth + ChartToggleWidth * 2).height(42.dp).border(0.5.dp, GridLine), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF388E3C)).clickable { showAddDialog = true }, contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Add, contentDescription = "Add symbol", tint = Color.White)
                                     }
                                 }
                             }
@@ -156,147 +139,182 @@ fun ExcelTableScreen(
 }
 
 @Composable
-fun TableHeader() {
-    Column {
-        Row(modifier = Modifier.height(25.dp)) {
-            HeaderCell("", W_Timeframe)
-            HeaderCell("", W_Symbol)
-            HeaderCell("", W_Check * 5)
-            HeaderCell("", W_Check * 5)
-            HeaderCell("Eye Care", W_Date + W_Alarm * 6, bg = Color(0xFF4CAF50))
-            HeaderCell("Stare to Monitor...", W_Alarm * 2, bg = Color.Red)
+private fun TableHeader() {
+    val headerHeight = 106.dp
+    Row(Modifier.height(headerHeight)) {
+        HeaderCell("Symbols", SymbolWidth, headerHeight)
+        HeaderCell("Default\nCharts", TimeframeWidth, headerHeight)
+        Column(Modifier.width(ChartToggleWidth * 2).height(headerHeight)) {
+            HeaderCell("Chosen Charts", ChartToggleWidth * 2, 34.dp)
+            Row(Modifier.height(72.dp)) {
+                HeaderCell("Default", ChartToggleWidth, 72.dp)
+                HeaderCell("Chosen", ChartToggleWidth, 72.dp)
+            }
         }
-        Row(modifier = Modifier.height(25.dp)) {
-            HeaderCell("", W_Timeframe)
-            HeaderCell("Symbols", W_Symbol)
-            HeaderCell("Default Charts", W_Check * 5)
-            HeaderCell("Chosen Charts", W_Check * 5)
-            HeaderCell("Firs check", W_Date, bg = Color.Yellow)
-            HeaderCell("Next Check", W_Date)
-            HeaderCell("ALARM", W_Alarm * 6, bg = Color(0xFF4CAF50))
-            HeaderCell("Over checks", W_Alarm, bg = Color(0xFFFFA500))
-            HeaderCell("Over trades", W_Alarm, bg = Color(0xFFFFA500))
+
+        Column(Modifier.width(FirstCheckWidth + NextCheckWidth + PriceWidth + IndicatorWidth * 4).height(headerHeight)) {
+            HeaderCell("Eye Care", FirstCheckWidth + NextCheckWidth + PriceWidth + IndicatorWidth * 4, 34.dp, Color(0xFF0AA20A))
+            Row(Modifier.height(72.dp)) {
+                HeaderCell("Firs check", FirstCheckWidth, 72.dp, Color.Yellow)
+                Column(Modifier.width(NextCheckWidth + PriceWidth + IndicatorWidth * 4).height(72.dp)) {
+                    HeaderCell("ALARM", NextCheckWidth + PriceWidth + IndicatorWidth * 4, 26.dp, Color(0xFF00D875))
+                    Row(Modifier.height(22.dp)) {
+                        HeaderCell("(Time)", NextCheckWidth, 22.dp, Color(0xFF00D875))
+                        HeaderCell("(Place)", PriceWidth, 22.dp, Color(0xFF00D875))
+                        HeaderCell("(Indicator)", IndicatorWidth * 4, 22.dp, Color(0xFF00D875))
+                    }
+                    Row(Modifier.height(24.dp)) {
+                        HeaderCell("Next Check", NextCheckWidth, 24.dp)
+                        HeaderCell("Price", PriceWidth, 24.dp)
+                        HeaderCell("RSI", IndicatorWidth, 24.dp)
+                        HeaderCell("Stoch", IndicatorWidth, 24.dp)
+                        HeaderCell("MACD", IndicatorWidth, 24.dp)
+                        HeaderCell("Momentum", IndicatorWidth, 24.dp)
+                    }
+                }
+            }
         }
-        Row(modifier = Modifier.height(25.dp)) {
-            HeaderCell("", W_Timeframe)
-            HeaderCell("", W_Symbol)
-            HeaderCell("", W_Check * 5)
-            HeaderCell("", W_Check * 5)
-            HeaderCell("(Time)", W_Date)
-            HeaderCell("(Time)", W_Date)
-            HeaderCell("(Price)", W_Alarm)
-            HeaderCell("(Indicator)", W_Alarm * 4, bg = Color(0xFF4CAF50))
-            HeaderCell("Numbers", W_Alarm)
-            HeaderCell("Times", W_Alarm)
-        }
-        Row(modifier = Modifier.height(25.dp)) {
-            HeaderCell("", W_Timeframe)
-            HeaderCell("", W_Symbol)
-            HeaderCell("", W_Check * 5)
-            HeaderCell("", W_Check * 5)
-            HeaderCell("Next Check", W_Date)
-            HeaderCell("Price", W_Alarm)
-            HeaderCell("RSI", W_Alarm)
-            HeaderCell("Stoch", W_Alarm)
-            HeaderCell("MACD", W_Alarm)
-            HeaderCell("Momentum", W_Alarm)
-            HeaderCell("Numbers", W_Alarm)
-            HeaderCell("Times", W_Alarm)
+
+        Column(Modifier.width(CounterWidth * 2).height(headerHeight)) {
+            HeaderCell("Stare to Monitor\nStick to Chair", CounterWidth * 2, 68.dp, Color.Red)
+            Row(Modifier.height(38.dp)) {
+                Column(Modifier.width(CounterWidth).height(38.dp)) {
+                    HeaderCell("Over checks", CounterWidth, 19.dp, Color(0xFFFFB900))
+                    HeaderCell("Numbers", CounterWidth, 19.dp, Color(0xFFF28C28))
+                }
+                Column(Modifier.width(CounterWidth).height(38.dp)) {
+                    HeaderCell("Over trades", CounterWidth, 19.dp, Color(0xFFFFB900))
+                    HeaderCell("Times", CounterWidth, 19.dp, Color(0xFFF28C28))
+                }
+            }
         }
     }
 }
 
 @Composable
-fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, bg: Color = Color(0xFFE0E0E0)) {
+private fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, bg: Color = Color(0xFFE0E0E0)) {
     Box(
-        modifier = Modifier.width(width).fillMaxHeight().background(bg).border(0.5.dp, BorderGray),
+        Modifier.width(width).height(height).background(bg).border(0.7.dp, Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
+        Text(text, fontSize = 9.sp, textAlign = TextAlign.Center, lineHeight = 10.sp, maxLines = 3, color = Color.Black)
     }
 }
 
 @Composable
-fun SymbolRow(
-    symbol: String, 
-    rows: List<ChartRowEntity>, 
-    onUpdate: (ChartRowEntity) -> Unit, 
+private fun SymbolRow(
+    symbol: String,
+    rows: List<ChartRowEntity>,
+    onUpdate: (ChartRowEntity) -> Unit,
     onDelete: () -> Unit,
     onOpenSymbol: (String) -> Unit
 ) {
+    val groupHeight = RowHeight * rows.size
     Row {
-        // ستون تایم‌فریم‌ها
+        Box(Modifier.width(SymbolWidth).height(groupHeight).border(0.5.dp, GridLine), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(symbol, fontSize = 10.sp, color = Color.Blue, textAlign = TextAlign.Center,
+                    modifier = Modifier.clickable { onOpenSymbol(symbol) }.padding(horizontal = 2.dp))
+                IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete $symbol", tint = Color.Gray, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
         Column {
             rows.forEach { row ->
-                Box(Modifier.width(W_Timeframe).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-                    Text(row.timeframe, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
+                DataCell(row.timeframe, TimeframeWidth)
             }
         }
-        
-        // ستون نام نماد و دکمه حذف (ادغام شده با ارتفاع 200.dp)
-        Box(Modifier.width(W_Symbol).height(200.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = symbol, 
-                    fontSize = 12.sp, 
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Blue,
-                    modifier = Modifier.clickable { onOpenSymbol(symbol) }.padding(4.dp)
-                )
-                Box(Modifier.padding(top = 8.dp).size(24.dp).clip(CircleShape).background(Color.Red).clickable { onDelete() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.White, modifier = Modifier.size(16.dp))
-                }
-            }
+        Column {
+            rows.forEach { row -> CheckCell(row.isDefault, ChartToggleWidth) { onUpdate(row.copy(isDefault = it)) } }
         }
-
-        // ستون‌های تیک و مقادیر
-        Column { rows.forEach { row -> CellCheckbox(row.isDefault, W_Check) { onUpdate(row.copy(isDefault = it)) } } }
-        Column { rows.forEach { row -> CellCheckbox(row.isChosen, W_Check) { onUpdate(row.copy(isChosen = it)) } } }
-        Column { rows.forEach { row -> CellDate(row.firstCheckDate, row.firstCheckTime, W_Date) { d, t -> onUpdate(row.copy(firstCheckDate = d, firstCheckTime = t)) } } }
-        Column { rows.forEach { row -> CellDate(row.nextCheckDate, row.nextCheckTime, W_Date) { d, t -> onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t)) } } }
-        Column { rows.forEach { row -> CellEditable(row.alarmPrice, W_Alarm) { onUpdate(row.copy(alarmPrice = it)) } } }
-        Column { rows.forEach { row -> CellEditable(row.alarmRsi, W_Alarm) { onUpdate(row.copy(alarmRsi = it)) } } }
-        Column { rows.forEach { row -> CellEditable(row.alarmStoch, W_Alarm) { onUpdate(row.copy(alarmStoch = it)) } } }
-        Column { rows.forEach { row -> CellEditable(row.alarmMacd, W_Alarm) { onUpdate(row.copy(alarmMacd = it)) } } }
-        Column { rows.forEach { row -> CellEditable(row.alarmMom, W_Alarm) { onUpdate(row.copy(alarmMom = it)) } } }
-        Column { rows.forEach { row -> CellText(row.overChecksNum.toString(), W_Alarm) } }
-        Column { rows.forEach { row -> CellText(row.overChecksTimes, W_Alarm) } }
-    }
-}
-
-@Composable
-fun CellCheckbox(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) {
-    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
-        Box(modifier = Modifier.size(18.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) {
-            if (checked) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Column {
+            rows.forEach { row -> CheckCell(row.isChosen, ChartToggleWidth) { onUpdate(row.copy(isChosen = it)) } }
+        }
+        Column {
+            rows.forEach { row -> DateCell(row.firstCheckDate, row.firstCheckTime, FirstCheckWidth) { d, t ->
+                onUpdate(row.copy(firstCheckDate = d, firstCheckTime = t))
+            } }
+        }
+        Column {
+            rows.forEach { row -> DateCell(row.nextCheckDate, row.nextCheckTime, NextCheckWidth) { d, t ->
+                onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t))
+            } }
+        }
+        Column {
+            rows.forEach { row -> EditableCell(row.alarmPrice, PriceWidth) { onUpdate(row.copy(alarmPrice = it)) } }
+        }
+        Column {
+            rows.forEach { row -> EditableCell(row.alarmRsi, IndicatorWidth) { onUpdate(row.copy(alarmRsi = it)) } }
+        }
+        Column {
+            rows.forEach { row -> EditableCell(row.alarmStoch, IndicatorWidth) { onUpdate(row.copy(alarmStoch = it)) } }
+        }
+        Column {
+            rows.forEach { row -> EditableCell(row.alarmMacd, IndicatorWidth) { onUpdate(row.copy(alarmMacd = it)) } }
+        }
+        Column {
+            rows.forEach { row -> EditableCell(row.alarmMom, IndicatorWidth) { onUpdate(row.copy(alarmMom = it)) } }
+        }
+        Column {
+            rows.forEach { row -> DataCell(row.overChecksNum.toString(), CounterWidth) }
+        }
+        Column {
+            rows.forEach { row -> DataCell(row.overChecksTimes, CounterWidth) }
         }
     }
 }
 
 @Composable
-fun CellText(text: String, width: androidx.compose.ui.unit.Dp) {
-    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 10.sp, textAlign = TextAlign.Center)
+private fun DataCell(text: String, width: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.width(width).height(RowHeight).border(0.5.dp, GridLine), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 1)
     }
 }
 
 @Composable
-fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
-    var txt by remember { mutableStateOf(value) }
-    Box(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-        BasicTextField(value = txt, onValueChange = { txt = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp))
+private fun CheckCell(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) {
+    Box(Modifier.width(width).height(RowHeight).border(0.5.dp, GridLine).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(16.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) {
+            if (checked) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 @Composable
-fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onChange: (String, String) -> Unit) {
-    var d by remember { mutableStateOf(date) }
-    var t by remember { mutableStateOf(time) }
-    Column(modifier = Modifier.width(width).height(40.dp).border(0.5.dp, BorderGray), verticalArrangement = Arrangement.Center) {
-        BasicTextField(value = d, onValueChange = { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
-        Divider(color = BorderGray, thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 4.dp))
-        BasicTextField(value = t, onValueChange = { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
+private fun EditableCell(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    Box(Modifier.width(width).height(RowHeight).border(0.5.dp, GridLine).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it; onChange(it) },
+            textStyle = TextStyle(fontSize = 9.sp, textAlign = TextAlign.Center, color = Color.Black),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun DateCell(date: String, time: String, width: androidx.compose.ui.unit.Dp, onChange: (String, String) -> Unit) {
+    var currentDate by remember(date) { mutableStateOf(date) }
+    var currentTime by remember(time) { mutableStateOf(time) }
+    Column(Modifier.width(width).height(RowHeight).border(0.5.dp, GridLine).padding(horizontal = 2.dp), verticalArrangement = Arrangement.Center) {
+        BasicTextField(
+            value = currentDate,
+            onValueChange = { currentDate = it; onChange(currentDate, currentTime) },
+            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Divider(color = GridLine, thickness = 0.5.dp)
+        BasicTextField(
+            value = currentTime,
+            onValueChange = { currentTime = it; onChange(currentDate, currentTime) },
+            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -304,7 +322,6 @@ fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onC
 fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("trade_app_settings", Context.MODE_PRIVATE) }
-
     var rsiPeriod by remember { mutableStateOf(prefs.getString("rsi_period", "3") ?: "3") }
     var stochK by remember { mutableStateOf(prefs.getString("stoch_k", "5") ?: "5") }
     var stochD by remember { mutableStateOf(prefs.getString("stoch_d", "3") ?: "3") }
@@ -313,28 +330,26 @@ fun SettingsScreen(onBack: () -> Unit) {
     var macdSlow by remember { mutableStateOf(prefs.getString("macd_slow", "26") ?: "26") }
     var macdSignal by remember { mutableStateOf(prefs.getString("macd_signal", "9") ?: "9") }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(modifier = Modifier.height(16.dp))
-
+        Spacer(Modifier.height(16.dp))
         Text("Indicator Periods", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Blue)
-        Spacer(modifier = Modifier.height(8.dp))
-        
+        Spacer(Modifier.height(8.dp))
         Row {
             SettingInput("RSI", rsiPeriod, Modifier.weight(1f)) { rsiPeriod = it }
             Spacer(Modifier.width(8.dp))
             SettingInput("Mom", momPeriod, Modifier.weight(1f)) { momPeriod = it }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
         Row {
             SettingInput("Stoch K", stochK, Modifier.weight(1f)) { stochK = it }
             Spacer(Modifier.width(8.dp))
             SettingInput("Stoch D", stochD, Modifier.weight(1f)) { stochD = it }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
         Row {
             SettingInput("MACD Fast", macdFast, Modifier.weight(1f)) { macdFast = it }
             Spacer(Modifier.width(8.dp))
@@ -342,31 +357,24 @@ fun SettingsScreen(onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             SettingInput("Signal", macdSignal, Modifier.weight(1f)) { macdSignal = it }
         }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Button(
-            onClick = {
-                prefs.edit()
-                    .putString("rsi_period", rsiPeriod)
-                    .putString("stoch_k", stochK)
-                    .putString("stoch_d", stochD)
-                    .putString("mom_period", momPeriod)
-                    .putString("macd_fast", macdFast)
-                    .putString("macd_slow", macdSlow)
-                    .putString("macd_signal", macdSignal)
-                    .apply()
-                onBack()
-            },
-            modifier = Modifier.fillMaxWidth().height(50.dp)
-        ) {
-            Text("Save Settings", fontSize = 16.sp)
-        }
+        Spacer(Modifier.height(32.dp))
+        Button(onClick = {
+            prefs.edit()
+                .putString("rsi_period", rsiPeriod)
+                .putString("stoch_k", stochK)
+                .putString("stoch_d", stochD)
+                .putString("mom_period", momPeriod)
+                .putString("macd_fast", macdFast)
+                .putString("macd_slow", macdSlow)
+                .putString("macd_signal", macdSignal)
+                .apply()
+            onBack()
+        }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Save Settings", fontSize = 16.sp) }
     }
 }
 
 @Composable
-fun SettingInput(label: String, value: String, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
+private fun SettingInput(label: String, value: String, modifier: Modifier = Modifier, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -378,23 +386,22 @@ fun SettingInput(label: String, value: String, modifier: Modifier = Modifier, on
 }
 
 @Composable
-fun AddSymbolDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
+private fun AddSymbolDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
     var searchQuery by remember { mutableStateOf("") }
-    val filteredList = remember(searchQuery) {
-        if (searchQuery.isBlank()) allAvailableSymbols.take(20)
+    val filteredSymbols = remember(searchQuery) {
+        if (searchQuery.isBlank()) allAvailableSymbols
         else allAvailableSymbols.filter { it.contains(searchQuery.uppercase()) }
     }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add Symbol") },
         text = {
             Column {
                 OutlinedTextField(value = searchQuery, onValueChange = { searchQuery = it }, label = { Text("Search (BTC, EUR)") }, singleLine = true)
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
-                    items(filteredList) { symbol ->
-                        Text(symbol, modifier = Modifier.fillMaxWidth().clickable { onAdd(symbol) }.padding(12.dp), fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 200.dp)) {
+                    items(filteredSymbols) { symbol ->
+                        Text(symbol, Modifier.fillMaxWidth().clickable { onAdd(symbol) }.padding(12.dp), fontSize = 14.sp)
                         Divider(color = Color.LightGray, thickness = 0.5.dp)
                     }
                 }
