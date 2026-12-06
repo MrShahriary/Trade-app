@@ -48,17 +48,17 @@ class MainActivity : ComponentActivity() {
                 
                 var showSettings by remember { mutableStateOf(false) }
                 var showChartsScreen by remember { mutableStateOf(false) }
-                var chartScreenTitle by remember { mutableStateOf("") }
+                var selectedSymbol by remember { mutableStateOf("") }
                 
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
                     when {
                         showSettings -> SettingsScreen(onBack = { showSettings = false })
-                        showChartsScreen -> ChartsPlaceholderScreen(title = chartScreenTitle, onBack = { showChartsScreen = false })
+                        showChartsScreen -> SymbolChartScreen(symbol = selectedSymbol, onBack = { showChartsScreen = false })
                         else -> MainScreen(
                             viewModel = viewModel, 
                             onOpenSettings = { showSettings = true },
-                            onOpenCharts = { title -> 
-                                chartScreenTitle = title
+                            onOpenSymbol = { symbol -> 
+                                selectedSymbol = symbol
                                 showChartsScreen = true 
                             }
                         )
@@ -86,17 +86,15 @@ val W_Alarm = 50.dp
 fun MainScreen(
     viewModel: TradeViewModel, 
     onOpenSettings: () -> Unit,
-    onOpenCharts: (String) -> Unit
+    onOpenSymbol: (String) -> Unit
 ) {
     val symbols by viewModel.symbols.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
 
-    // متغیرهای زوم
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // نوار بالا
         Row(
             modifier = Modifier.fillMaxWidth().height(50.dp).background(Color(0xFFF0F0F0)).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -114,13 +112,12 @@ fun MainScreen(
             AddSymbolDialog(onDismiss = { showAddDialog = false }, onAdd = { sym -> viewModel.addSymbol(sym); showAddDialog = false })
         }
 
-        // اعمال زوم و اجبار به چپ‌چین (LTR)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
-                        scale = (scale * zoom).coerceIn(0.5f, 3f) // محدوده زوم
+                        scale = (scale * zoom).coerceIn(0.5f, 3f)
                         offset += pan
                     }
                 }
@@ -134,10 +131,15 @@ fun MainScreen(
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(modifier = Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
                     Column {
-                        TableHeader(onOpenCharts = onOpenCharts)
+                        TableHeader()
                         LazyColumn {
                             items(symbols, key = { it.id }) { symbol ->
-                                ExcelRow(symbol, onUpdate = { viewModel.updateSymbol(it) }, onDelete = { viewModel.deleteSymbol(it) })
+                                ExcelRow(
+                                    data = symbol, 
+                                    onUpdate = { viewModel.updateSymbol(it) }, 
+                                    onDelete = { viewModel.deleteSymbol(it) },
+                                    onOpenSymbol = onOpenSymbol
+                                )
                             }
                             item {
                                 Row(modifier = Modifier.height(40.dp)) {
@@ -159,14 +161,13 @@ fun MainScreen(
 }
 
 @Composable
-fun TableHeader(onOpenCharts: (String) -> Unit) {
+fun TableHeader() {
     Column {
         Row(modifier = Modifier.height(25.dp)) {
             HeaderCell("", W_Action)
             HeaderCell("Symbols", W_Symbol)
-            // هدرهای کلیک‌پذیر برای چارت‌ها
-            HeaderCell("Default Charts", W_Check * 5, isClickable = true) { onOpenCharts("Default Charts") }
-            HeaderCell("Chosen Charts", W_Check * 5, isClickable = true) { onOpenCharts("Chosen Charts") }
+            HeaderCell("Default Charts", W_Check * 5)
+            HeaderCell("Chosen Charts", W_Check * 5)
             HeaderCell("ALARM", W_Alarm * 6)
             HeaderCell("Over Checks", W_Date * 2)
         }
@@ -193,20 +194,9 @@ fun TableHeader(onOpenCharts: (String) -> Unit) {
 }
 
 @Composable
-fun HeaderCell(
-    text: String, 
-    width: androidx.compose.ui.unit.Dp, 
-    bg: Color = ExcelHeaderBg,
-    isClickable: Boolean = false,
-    onClick: () -> Unit = {}
-) {
+fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, bg: Color = ExcelHeaderBg) {
     Box(
-        modifier = Modifier
-            .width(width)
-            .fillMaxHeight()
-            .background(if (isClickable) Color(0xFFD0E8FF) else bg)
-            .border(0.5.dp, BorderGray)
-            .clickable(enabled = isClickable) { onClick() }, 
+        modifier = Modifier.width(width).fillMaxHeight().background(bg).border(0.5.dp, BorderGray), 
         contentAlignment = Alignment.Center
     ) {
         Text(text, fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
@@ -214,15 +204,19 @@ fun HeaderCell(
 }
 
 @Composable
-fun ExcelRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (SymbolEntity) -> Unit) {
+fun ExcelRow(data: SymbolEntity, onUpdate: (SymbolEntity) -> Unit, onDelete: (SymbolEntity) -> Unit, onOpenSymbol: (String) -> Unit) {
     Row(modifier = Modifier.height(40.dp)) {
         Box(modifier = Modifier.width(W_Action).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
             Box(modifier = Modifier.size(20.dp).clip(CircleShape).background(Color.Red).clickable { onDelete(data) }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Remove, contentDescription = "Del", tint = Color.White, modifier = Modifier.size(14.dp))
             }
         }
-        Box(modifier = Modifier.width(W_Symbol).fillMaxHeight().border(0.5.dp, BorderGray), contentAlignment = Alignment.Center) {
-            Text(data.symbol, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        // کلیک روی نماد برای باز شدن چارت
+        Box(
+            modifier = Modifier.width(W_Symbol).fillMaxHeight().border(0.5.dp, BorderGray).clickable { onOpenSymbol(data.symbol) }, 
+            contentAlignment = Alignment.Center
+        ) {
+            Text(data.symbol, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = Color.Blue)
         }
         listOf(data.d5m, data.d15m, data.d1h, data.d4h, data.d1d).forEachIndexed { i, check ->
             CellCheckbox(check, W_Check) { val up = when(i){0->data.copy(d5m=it);1->data.copy(d15m=it);2->data.copy(d1h=it);3->data.copy(d4h=it);else->data.copy(d1d=it)}; onUpdate(up) }
@@ -275,21 +269,6 @@ fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onC
         BasicTextField(value = d, onValueChange = { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
         Divider(color = BorderGray, thickness = 0.5.dp, modifier = Modifier.padding(horizontal = 4.dp))
         BasicTextField(value = t, onValueChange = { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
-    }
-}
-
-// صفحه موقت برای چارت‌ها
-@Composable
-fun ChartsPlaceholderScreen(title: String, onBack: () -> Unit) {
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Charts for $title will be rendered here.", fontSize = 16.sp, color = Color.Gray)
-        }
     }
 }
 
