@@ -1,15 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-
-    <!-- دسترسی به اینترنت برای دریافت دیتا -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- دسترسی به نوتیفیکیشن برای آلارم‌ها -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- دسترسی‌های لازم برای اجرای پس‌زمینه -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -20,16 +13,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CryptoForexScanner"
         tools:targetApi="31">
-        
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:theme="@style/Theme.CryptoForexScanner">
+        <activity android:name=".MainActivity" android:exported="true" android:theme="@style/Theme.CryptoForexScanner">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        
+        <receiver android:name=".NewsAlarmReceiver" android:enabled="true" android:exported="false" />
     </application>
 </manifest>
