@@ -7,30 +7,32 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
+
+private val timeframesDescending = listOf("1D", "4H", "1H", "15m", "5m")
 
 class TradeViewModel(
-    private val chartDao: ChartRowDao, 
+    private val chartDao: ChartRowDao,
     private val notifDao: NotificationDao,
     private val context: Context
 ) : ViewModel() {
-    
-    val groupedSymbols = chartDao.getAll().map { it.groupBy { row -> row.symbol } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    val groupedSymbols = chartDao.getAll()
+        .map { rows -> rows.groupBy { it.symbol }.mapValues { (_, symbolRows) -> symbolRows.sortedBy { timeframesDescending.indexOf(it.timeframe).let { index -> if (index < 0) Int.MAX_VALUE else index } } } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     val notifications = notifDao.getAllNotifications().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun checkAndInsertDefaults(updateFirstCheck: Boolean) {
         viewModelScope.launch {
-            val sdfDate = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
-            val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
-            val today = sdfDate.format(Date())
-            val now = sdfTime.format(Date())
-
-            if (chartDao.getCount() == 0) {
-                val defaults = listOf("EURUSD", "GBPUSD", "XAUUSD", "US30", "UT100", "BTCUSDT")
-                defaults.forEach { addSymbol(it) }
-            } else if (updateFirstCheck) {
-                chartDao.getAll().first().forEach { row ->
-                    chartDao.update(row.copy(firstCheckDate = today, firstCheckTime = now))
+            val now = dateTimeNow()
+            val rows = chartDao.getAll().first()
+            if (rows.isEmpty()) {
+                listOf("EURUSD", "GBPUSD", "XAUUSD", "US30", "UT100", "BTCUSDT").forEach { addSymbol(it) }
+            } else {
+                rows.forEach { row ->
+                    chartDao.update(row.copy(isDefault = true).let {
+                        if (updateFirstCheck) it.copy(firstCheckDate = now.first, firstCheckTime = now.second) else it
+                    })
                 }
             }
         }
@@ -38,22 +40,26 @@ class TradeViewModel(
 
     fun addSymbol(symbolName: String) {
         viewModelScope.launch {
-            val sdfDate = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
-            val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
-            val timeframes = listOf("5m", "15m", "1H", "4H", "1D")
-            timeframes.forEach { tf ->
-                chartDao.insert(ChartRowEntity(symbol = symbolName.uppercase(), timeframe = tf, firstCheckDate = sdfDate.format(Date()), firstCheckTime = sdfTime.format(Date())))
+            val symbol = symbolName.trim().uppercase(Locale.ROOT)
+            if (symbol.isEmpty()) return@launch
+            val existing = chartDao.getAll().first().filter { it.symbol == symbol }.map { it.timeframe }.toSet()
+            timeframesDescending.filterNot(existing::contains).forEach { timeframe ->
+                val (date, time) = dateTimeNow()
+                chartDao.insert(ChartRowEntity(symbol = symbol, timeframe = timeframe, isDefault = true, firstCheckDate = date, firstCheckTime = time))
             }
         }
     }
 
-    fun updateRow(row: ChartRowEntity) {
-        viewModelScope.launch { chartDao.update(row) }
+    /** Record when market data for a timeframe was fetched and its chart was prepared. */
+    fun recordChartPrepared(row: ChartRowEntity) {
+        viewModelScope.launch {
+            val (date, time) = dateTimeNow()
+            chartDao.update(row.copy(isDefault = true, firstCheckDate = date, firstCheckTime = time))
+        }
     }
 
-    fun deleteSymbol(symbol: String) {
-        viewModelScope.launch { chartDao.deleteBySymbol(symbol) }
-    }
+    fun updateRow(row: ChartRowEntity) { viewModelScope.launch { chartDao.update(row) } }
+    fun deleteSymbol(symbol: String) { viewModelScope.launch { chartDao.deleteBySymbol(symbol) } }
 
     fun triggerAlarm(row: ChartRowEntity, alarmName: String) {
         viewModelScope.launch {
@@ -61,6 +67,12 @@ class TradeViewModel(
             notifDao.insertNotification(NotificationEntity(symbol = row.symbol, timeframe = row.timeframe, alarmName = alarmName))
             NotificationHelper.showNotification(context, row.symbol, row.timeframe, alarmName)
         }
+    }
+
+    private fun dateTimeNow(): Pair<String, String> {
+        val now = Date()
+        return SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(now) to
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
     }
 }
 
