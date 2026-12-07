@@ -9,8 +9,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
-private val timeframesDescending = listOf("1D", "4H", "1H", "15m", "5m")
+val tableTimeframes = listOf("1D", "4H", "1H", "15m", "5m")
 
 class TradeViewModel(
     private val chartDao: ChartRowDao,
@@ -18,20 +19,25 @@ class TradeViewModel(
     private val context: Context
 ) : ViewModel() {
     val groupedSymbols = chartDao.getAll()
-        .map { rows -> rows.groupBy { it.symbol }.mapValues { (_, symbolRows) -> symbolRows.sortedBy { timeframesDescending.indexOf(it.timeframe).let { index -> if (index < 0) Int.MAX_VALUE else index } } } }
+        .map { rows -> rows.groupBy { it.symbol }.mapValues { (_, symbolRows) ->
+            symbolRows.sortedBy { row -> tableTimeframes.indexOf(row.timeframe).let { if (it < 0) Int.MAX_VALUE else it } }
+        } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
     val notifications = notifDao.getAllNotifications().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val fetchedCharts = MutableStateFlow<Map<String, List<Candle>>>(emptyMap())
+    val chartCache: StateFlow<Map<String, List<Candle>>> = fetchedCharts.asStateFlow()
+    private val requestedChartKeys = ConcurrentHashMap.newKeySet<String>()
 
     fun checkAndInsertDefaults(updateFirstCheck: Boolean) {
         viewModelScope.launch {
-            val now = dateTimeNow()
             val rows = chartDao.getAll().first()
             if (rows.isEmpty()) {
                 listOf("EURUSD", "GBPUSD", "XAUUSD", "US30", "UT100", "BTCUSDT").forEach { addSymbol(it) }
             } else {
+                val (date, time) = dateTimeNow()
                 rows.forEach { row ->
                     chartDao.update(row.copy(isDefault = true).let {
-                        if (updateFirstCheck) it.copy(firstCheckDate = now.first, firstCheckTime = now.second) else it
+                        if (updateFirstCheck) it.copy(firstCheckDate = date, firstCheckTime = time) else it
                     })
                 }
             }
@@ -43,20 +49,32 @@ class TradeViewModel(
             val symbol = symbolName.trim().uppercase(Locale.ROOT)
             if (symbol.isEmpty()) return@launch
             val existing = chartDao.getAll().first().filter { it.symbol == symbol }.map { it.timeframe }.toSet()
-            timeframesDescending.filterNot(existing::contains).forEach { timeframe ->
+            tableTimeframes.filterNot(existing::contains).forEach { timeframe ->
                 val (date, time) = dateTimeNow()
-                chartDao.insert(ChartRowEntity(symbol = symbol, timeframe = timeframe, isDefault = true, firstCheckDate = date, firstCheckTime = time))
+                chartDao.insert(ChartRowEntity(symbol = symbol, timeframe = timeframe, isDefault = true,
+                    firstCheckDate = date, firstCheckTime = time))
             }
         }
     }
 
-    /** Record when market data for a timeframe was fetched and its chart was prepared. */
-    fun recordChartPrepared(row: ChartRowEntity) {
-        viewModelScope.launch {
-            val (date, time) = dateTimeNow()
-            chartDao.update(row.copy(isDefault = true, firstCheckDate = date, firstCheckTime = time))
+    /** Fetch default-chart data as symbols appear, so chart data is ready before the user opens a chart. */
+    fun preloadDefaultCharts(rowsBySymbol: Map<String, List<ChartRowEntity>>) {
+        rowsBySymbol.values.flatten().filter { it.isDefault }.forEach { row ->
+            val key = chartKey(row.symbol, row.timeframe)
+            if (!requestedChartKeys.add(key)) return@forEach
+            viewModelScope.launch {
+                val candles = DataFetcher.fetchCandles(row.symbol, row.timeframe.lowercase(Locale.ROOT))
+                if (candles.isNotEmpty()) {
+                    fetchedCharts.update { it + (key to candles) }
+                    val (date, time) = dateTimeNow()
+                    chartDao.update(row.copy(firstCheckDate = date, firstCheckTime = time))
+                }
+            }
         }
     }
+
+    fun chartFor(symbol: String, timeframe: String): List<Candle>? = fetchedCharts.value[chartKey(symbol, timeframe)]
+    private fun chartKey(symbol: String, timeframe: String) = "${symbol.uppercase(Locale.ROOT)}|${timeframe.uppercase(Locale.ROOT)}"
 
     fun updateRow(row: ChartRowEntity) { viewModelScope.launch { chartDao.update(row) } }
     fun deleteSymbol(symbol: String) { viewModelScope.launch { chartDao.deleteBySymbol(symbol) } }
