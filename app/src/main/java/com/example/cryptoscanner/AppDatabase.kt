@@ -16,11 +16,12 @@ data class ChartRowEntity(
     val alarmTime: String = "", val alarmPrice: String = "",
     val alarmRsi: String = "", val alarmStoch: String = "",
     val alarmMacd: String = "", val alarmMom: String = "",
-    val regularCheckNum: String = "", 
+    val regularCheckNum: String = "",
     val timesDate: String = "", val timesTime: String = "",
     val numbers: String = "",
     val periods: String = "",
-    val hasTriggeredAlarm: Boolean = false 
+    val news: String = "",
+    val hasTriggeredAlarm: Boolean = false
 )
 
 @Entity(tableName = "notifications")
@@ -54,22 +55,16 @@ interface NotificationDao {
     suspend fun insertNotification(notification: NotificationEntity)
 }
 
-@Database(entities = [ChartRowEntity::class, NotificationEntity::class], version = 3, exportSchema = false)
+@Database(entities = [ChartRowEntity::class, NotificationEntity::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chartRowDao(): ChartRowDao
     abstract fun notificationDao(): NotificationDao
 
     companion object {
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
-        fun getDatabase(context: Context): AppDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext, AppDatabase::class.java, "trade_app_database"
-                ).fallbackToDestructiveMigration().build()
-                INSTANCE = instance
-                instance
-            }
+        @Volatile private var INSTANCE: AppDatabase? = null
+        fun getDatabase(context: Context): AppDatabase = INSTANCE ?: synchronized(this) {
+            INSTANCE ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "trade_app_database")
+                .fallbackToDestructiveMigration().build().also { INSTANCE = it }
         }
     }
 }
