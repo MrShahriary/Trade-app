@@ -65,8 +65,8 @@ class MainActivity : ComponentActivity() {
 
 private val availableSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "BTCUSDT", "ETHUSDT", "SOLUSDT")
 private val symbolWidth = 80.dp
-private val timeframeWidth = 77.dp
-private val checkboxWidth = 77.dp
+private val defaultChartsWidth = 77.dp
+private val chosenChartsWidth = 77.dp
 private val rowHeight = 40.dp
 private val firstCheckWidth = 90.dp
 private val placeWidth = 66.dp
@@ -75,6 +75,7 @@ private val nextCheckWidth = 116.dp
 private val regularWidth = 84.dp
 private val releaseWidth = 85.dp
 private val overCellWidth = 83.dp
+private val alarmWidth = placeWidth + indicatorWidth * 5 + nextCheckWidth
 private val grid = Color(0xFF202020)
 private const val defaultBanner = "ترید کاری بصری هست باید از چشمات مراقبت کنی (تا گرفتار بازی از پیش بازنده کنترل روان و سرمایه و تکنیکال نشی)"
 
@@ -131,7 +132,7 @@ private fun TradeApp(vm: TradeViewModel) {
             }
             if (showAddDialog) AddSymbolDialog(onDismiss = { showAddDialog = false }, onAdd = { vm.addSymbol(it); showAddDialog = false })
             Row(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.Start) {
-                Column(horizontalAlignment = Alignment.Start) {
+                Column(Modifier.wrapContentWidth(Alignment.Start), horizontalAlignment = Alignment.Start) {
                     TableHeader()
                     LazyColumn(horizontalAlignment = Alignment.Start) {
                         groups.toSortedMap().forEach { (symbol, rows) ->
@@ -139,15 +140,15 @@ private fun TradeApp(vm: TradeViewModel) {
                                 SymbolTableRow(symbol, rows, vm, onChart = { chartSelection = symbol to it }, onDelete = { vm.deleteSymbol(symbol) })
                             }
                             item(key = "news-$symbol") {
-                                NewsRow(rows, symbolWidth + timeframeWidth + checkboxWidth + firstCheckWidth, symbolNews(rows), placeWidth + indicatorWidth * 5 + nextCheckWidth)
+                                NewsRow(symbolNews(rows), leftWidth = symbolWidth + defaultChartsWidth + chosenChartsWidth + firstCheckWidth)
                             }
                         }
                         item(key = "add-symbol-row") {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start) {
                                 Box(Modifier.width(symbolWidth).height(44.dp).border(1.dp, grid))
-                                Box(Modifier.width(timeframeWidth).height(44.dp).border(1.dp, grid))
-                                Box(Modifier.width(checkboxWidth).height(44.dp).border(1.dp, grid))
-                                Box(Modifier.width(firstCheckWidth + placeWidth + indicatorWidth * 5 + nextCheckWidth + regularWidth + releaseWidth + overCellWidth * 2).height(44.dp).border(1.dp, grid), contentAlignment = Alignment.CenterStart) {
+                                Box(Modifier.width(defaultChartsWidth).height(44.dp).border(1.dp, grid))
+                                Box(Modifier.width(chosenChartsWidth).height(44.dp).border(1.dp, grid))
+                                Box(Modifier.width(firstCheckWidth + alarmWidth + regularWidth + releaseWidth + overCellWidth * 2).height(44.dp).border(1.dp, grid), contentAlignment = Alignment.CenterStart) {
                                     Box(Modifier.padding(start = 8.dp).size(28.dp).clip(CircleShape).background(Color(0xFF168A45)).clickable { showAddDialog = true }, contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Add, "Add symbol", tint = Color.White)
                                     }
@@ -165,36 +166,38 @@ private fun symbolNews(rows: List<ChartRowEntity>): String = rows.firstOrNull { 
 
 @Composable
 private fun TableHeader() {
-    val alarmWidth = placeWidth + indicatorWidth * 5 + nextCheckWidth
-    Row(Modifier.height(126.dp).background(Color.White), verticalAlignment = Alignment.Top) {
+    Row(Modifier.height(126.dp).background(Color.White), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.Start) {
         HeaderCell("Symbols", symbolWidth, 126.dp, Color.LightGray)
-        HeaderCell("Default\nCharts", timeframeWidth, 126.dp, Color.LightGray)
-        HeaderCell("Chosen\nCharts", checkboxWidth, 126.dp, Color.LightGray)
+        HeaderCell("Default\nCharts", defaultChartsWidth, 126.dp, Color.LightGray)
+        HeaderCell("Chosen\nCharts", chosenChartsWidth, 126.dp, Color.LightGray)
         Column {
-            Row(Modifier.height(25.dp)) {
+            Row(Modifier.height(25.dp), horizontalArrangement = Arrangement.Start) {
                 HeaderCell("Eye Care", firstCheckWidth + alarmWidth + regularWidth + releaseWidth, 25.dp, Color(0xFF079D12))
                 HeaderCell("Stare to Monitor\nStick to Chair", overCellWidth * 2, 25.dp, Color.Red)
             }
-            Row(Modifier.height(101.dp)) {
+            Row(Modifier.height(101.dp), horizontalArrangement = Arrangement.Start) {
                 HeaderCell("First check", firstCheckWidth, 101.dp, Color(0xFFFFF0C9))
                 Column {
                     HeaderCell("ALARMS", alarmWidth, 25.dp, Color(0xFF00D875))
                     HeaderCell("NEWS", alarmWidth, 26.dp, Color.Yellow)
-                    Row {
+                    Row(horizontalArrangement = Arrangement.Start) {
                         HeaderCell("(Place)", placeWidth, 25.dp, Color(0xFF00D875))
                         HeaderCell("(Indicator)", indicatorWidth * 5, 25.dp, Color(0xFF00D875))
                         HeaderCell("(Time)", nextCheckWidth, 25.dp, Color(0xFF00D875))
                     }
-                    Row {
+                    Row(horizontalArrangement = Arrangement.Start) {
                         listOf("Price", "RSI", "Stoch", "MACD", "Momentum").forEach { HeaderCell(it, indicatorWidth, 25.dp, Color(0xFFBFE3FF)) }
                         HeaderCell("Next Check", nextCheckWidth, 25.dp, Color(0xFFBFE3FF))
                     }
                 }
-                HeaderCell("Numbers", regularWidth, 101.dp, Color(0xFFFFF0C9))
+                Column {
+                    HeaderCell("Regular\nChecks", regularWidth, 76.dp, Color(0xFFFFF0C9))
+                    HeaderCell("Numbers", regularWidth, 25.dp, Color(0xFFFFF0C9))
+                }
                 HeaderCell("Release?", releaseWidth, 101.dp, Color(0xFF62F2F2))
                 Column {
                     HeaderCell("Over checks\n&\nOver trades", overCellWidth * 2, 50.dp, Color(0xFFFFB300))
-                    Row {
+                    Row(horizontalArrangement = Arrangement.Start) {
                         HeaderCell("Times", overCellWidth, 51.dp, Color(0xFFEE7623))
                         HeaderCell("Numbers", overCellWidth, 51.dp, Color(0xFFEE7623))
                     }
@@ -214,7 +217,7 @@ private fun HeaderCell(label: String, width: Dp, height: Dp, color: Color) {
 @Composable
 private fun SymbolTableRow(symbol: String, rows: List<ChartRowEntity>, vm: TradeViewModel, onChart: (String) -> Unit, onDelete: () -> Unit) {
     val ordered = rows.sortedBy { tableTimeframes.indexOf(it.timeframe).let { idx -> if (idx < 0) Int.MAX_VALUE else idx } }
-    Row(verticalAlignment = Alignment.Top) {
+    Row(horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Top) {
         Box(Modifier.width(symbolWidth).height(rowHeight * ordered.size).border(1.dp, grid), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
                 Text(symbol, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -225,10 +228,10 @@ private fun SymbolTableRow(symbol: String, rows: List<ChartRowEntity>, vm: Trade
                 Icon(Icons.Default.Delete, "Delete $symbol", tint = Color.Red, modifier = Modifier.size(18.dp).clickable { onDelete() })
             }
         }
-        // The former Time Frames column is now the Default Charts column; it displays timeframe labels, not checkboxes.
-        Column(Modifier.width(timeframeWidth)) { ordered.forEach { row -> Cell(rowHeight) { Text(row.timeframe, fontSize = 12.sp, color = Color.Black) } } }
-        // Keep the Chosen Charts selection checkboxes; Default Charts checkboxes have been removed.
-        Column(Modifier.width(checkboxWidth)) {
+        // Time Frames is removed: its labels now appear under Default Charts, with no default-selection checkboxes.
+        Column(Modifier.width(defaultChartsWidth)) { ordered.forEach { row -> Cell(rowHeight) { Text(row.timeframe, fontSize = 12.sp, color = Color.Black) } } }
+        // Chosen Charts remains the only chart-selection checkbox column.
+        Column(Modifier.width(chosenChartsWidth)) {
             ordered.forEach { row ->
                 var checked by remember(row.id, row.isChosen) { mutableStateOf(row.isChosen) }
                 Cell(rowHeight, onClick = { checked = !checked; vm.updateRow(row.copy(isChosen = checked)) }) {
@@ -257,7 +260,7 @@ private fun SymbolTableRow(symbol: String, rows: List<ChartRowEntity>, vm: Trade
         }
         Column(Modifier.width(nextCheckWidth)) { ordered.forEach { row -> EditableCell(row.nextCheckTime.ifBlank { row.nextCheckDate }, nextCheckWidth, rowHeight) { vm.updateRow(row.copy(nextCheckTime = it)) } } }
         Column(Modifier.width(regularWidth)) { ordered.forEach { row -> EditableCell(row.regularCheckNum, regularWidth, rowHeight) { vm.updateRow(row.copy(regularCheckNum = it)) } } }
-        // Release? is intentionally left empty so the user can mark the cells manually.
+        // Release? cells are deliberately blank for manual green checks or red crosses.
         Column(Modifier.width(releaseWidth)) { ordered.forEach { Box(Modifier.width(releaseWidth).height(rowHeight).border(1.dp, grid)) } }
         Column(Modifier.width(overCellWidth)) { ordered.forEach { row -> EditableCell(row.timesTime, overCellWidth, rowHeight) { vm.updateRow(row.copy(timesTime = it)) } } }
         Column(Modifier.width(overCellWidth)) { ordered.forEach { row -> EditableCell(row.numbers, overCellWidth, rowHeight) { vm.updateRow(row.copy(numbers = it)) } } }
@@ -265,10 +268,11 @@ private fun SymbolTableRow(symbol: String, rows: List<ChartRowEntity>, vm: Trade
 }
 
 @Composable
-private fun NewsRow(rows: List<ChartRowEntity>, leftWidth: Dp, news: String, newsWidth: Dp) {
-    Row(Modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun NewsRow(news: String, leftWidth: Dp) {
+    Row(Modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start) {
         Box(Modifier.width(leftWidth).height(34.dp).border(1.dp, grid))
-        Box(Modifier.width(newsWidth).height(34.dp).border(1.dp, grid).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+        // This is the dedicated cell directly below the NEWS header; fetched news is displayed here.
+        Box(Modifier.width(alarmWidth).height(34.dp).border(1.dp, grid).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
             Text(news.ifBlank { "—" }, fontSize = 10.sp, lineHeight = 13.sp, textAlign = TextAlign.Center, color = if (news.isBlank()) Color.Gray else Color(0xFF9B1C1C))
         }
         Box(Modifier.width(regularWidth + releaseWidth + overCellWidth * 2).height(34.dp).border(1.dp, grid))
