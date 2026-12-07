@@ -35,6 +35,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,12 +88,14 @@ class MainActivity : ComponentActivity() {
 
 val allAvailableSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "BTCUSDT", "ETHUSDT", "SOLUSDT")
 
-// A single set of column dimensions is shared by the header and every data row.
+// Header and data use the same fixed widths to keep every group and sub-column aligned.
 private val W_Symbol = 72.dp
 private val W_Timeframe = 52.dp
 private val W_Check = 40.dp
 private val W_Date = 76.dp
 private val W_Alarm = 50.dp
+private val W_Regular = 92.dp
+private val W_OverChild = 64.dp
 private val ROW_HEIGHT = 40.dp
 private val HEADER_HEIGHT = 100.dp
 private val BorderGray = Color(0xFFB8B8B8)
@@ -149,39 +152,51 @@ fun ExcelTableScreen(viewModel: TradeViewModel, onOpenSettings: () -> Unit, onOp
 
 @Composable
 fun TableHeader() {
+    val eyeCareWidth = W_Date * 2 + W_Alarm * 5 + W_Regular
+    val overChecksWidth = W_OverChild * 2
     Row(Modifier.height(HEADER_HEIGHT).background(Color(0xFFE7E9ED))) {
         HeaderCell("Symbols", W_Symbol, HEADER_HEIGHT, Color(0xFFD8D8D8))
         HeaderCell("Timeframe", W_Timeframe, HEADER_HEIGHT, Color(0xFFD8D8D8))
-        HeaderCell("Default\nCharts", W_Check, HEADER_HEIGHT, Color(0xFFD8D8D8))
-        HeaderCell("Chosen\nCharts", W_Check, HEADER_HEIGHT, Color(0xFFD8D8D8))
+        HeaderCell("Default Charts", W_Check, HEADER_HEIGHT, Color(0xFFD8D8D8))
+        HeaderCell("Chosen Charts", W_Check, HEADER_HEIGHT, Color(0xFFD8D8D8))
         Column {
             Row(Modifier.height(25.dp)) {
-                HeaderCell("Eye Care", W_Date * 2 + W_Alarm * 5, 25.dp, Color(0xFF08B320))
-                HeaderCell("Stare to Monitor\nStick to Chart", W_Alarm * 3, 25.dp, Color(0xFFFF3030))
+                HeaderCell("Eye Care", eyeCareWidth, 25.dp, Color(0xFF08B320))
+                HeaderCell("Stare to Monitor Stick to Chart", overChecksWidth, 25.dp, Color(0xFFFF3030))
             }
-            Row(Modifier.height(25.dp)) {
-                HeaderCell("First check", W_Date, 25.dp, Color(0xFFFFF0C9))
-                HeaderCell("Next Check", W_Date, 25.dp, Color(0xFFFFF0C9))
-                HeaderCell("ALARM", W_Alarm * 5, 25.dp, Color(0xFF00D875))
-                HeaderCell("Regular Checks", W_Alarm, 25.dp, Color(0xFFFFF0C9))
-                HeaderCell("Over checks &\nOver trades", W_Alarm * 2, 25.dp, Color(0xFFFFB300))
-            }
-            Row(Modifier.height(25.dp)) {
-                HeaderCell("(Date / Time)", W_Date, 25.dp, Color(0xFFE2E5EA))
-                HeaderCell("(Date / Time)", W_Date, 25.dp, Color(0xFFE2E5EA))
-                HeaderCell("(Price)", W_Alarm, 25.dp, Color(0xFF00D875))
-                HeaderCell("(Indicator)", W_Alarm * 4, 25.dp, Color(0xFF00D875))
-                HeaderCell("Numbers", W_Alarm, 25.dp, Color(0xFFFFD986))
-                HeaderCell("Times / Numbers", W_Alarm * 2, 25.dp, Color(0xFFFFB300))
-            }
-            Row(Modifier.height(25.dp)) {
-                HeaderCell("", W_Date, 25.dp, Color(0xFFE2E5EA))
-                HeaderCell("Next Check", W_Date, 25.dp, Color(0xFFE2E5EA))
-                HeaderCell("Price", W_Alarm, 25.dp, Color(0xFFD9E2F3))
-                listOf("RSI", "Stoch", "MACD", "Momentum").forEach { HeaderCell(it, W_Alarm, 25.dp, Color(0xFFD9E2F3)) }
-                HeaderCell("Numbers", W_Alarm, 25.dp, Color(0xFFFFD986))
-                HeaderCell("Times", W_Alarm, 25.dp, Color(0xFFFFB300))
-                HeaderCell("Periods", W_Alarm, 25.dp, Color(0xFFFFB300))
+            Row(Modifier.height(75.dp)) {
+                HeaderCell("First check", W_Date, 75.dp, Color(0xFFFFF0C9))
+                Column {
+                    HeaderCell("Next Check", W_Date, 25.dp, Color(0xFFFFF0C9))
+                    HeaderCell("Date / Time", W_Date, 25.dp, Color(0xFFE2E5EA))
+                    HeaderCell("Next Check", W_Date, 25.dp, Color(0xFFD9E2F3))
+                }
+                Column {
+                    HeaderCell("ALARM", W_Alarm * 5, 25.dp, Color(0xFF00D875))
+                    Row {
+                        HeaderCell("Price", W_Alarm, 25.dp, Color(0xFF00D875))
+                        HeaderCell("Indicator", W_Alarm * 4, 25.dp, Color(0xFF00D875))
+                    }
+                    Row {
+                        HeaderCell("Price", W_Alarm, 25.dp, Color(0xFFD9E2F3))
+                        listOf("RSI", "Stoch", "MACD", "Momentum").forEach { HeaderCell(it, W_Alarm, 25.dp, Color(0xFFD9E2F3)) }
+                    }
+                }
+                Column {
+                    HeaderCell("Regular Checks", W_Regular, 50.dp, Color(0xFFFFF0C9))
+                    HeaderCell("Numbers", W_Regular, 25.dp, Color(0xFFFFD986))
+                }
+                Column {
+                    HeaderCell("Over checks & Over trades", overChecksWidth, 25.dp, Color(0xFFFFB300))
+                    Row {
+                        HeaderCell("Times", W_OverChild, 25.dp, Color(0xFFFFB300))
+                        HeaderCell("Numbers", W_OverChild, 25.dp, Color(0xFFFFB300))
+                    }
+                    Row {
+                        HeaderCell("Times", W_OverChild, 25.dp, Color(0xFFFFD986))
+                        HeaderCell("Periods", W_OverChild, 25.dp, Color(0xFFFFD986))
+                    }
+                }
             }
         }
     }
@@ -190,7 +205,7 @@ fun TableHeader() {
 @Composable
 fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, bg: Color) {
     Box(Modifier.width(width).height(height).background(bg).border(0.6.dp, Color.Black).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 3)
+        Text(text, fontSize = 8.sp, lineHeight = 9.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -227,9 +242,9 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
         Column { rows.forEach { row -> CellEditable(row.alarmStoch, W_Alarm) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMacd, W_Alarm) { onUpdate(row.copy(alarmMacd = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMom, W_Alarm) { onUpdate(row.copy(alarmMom = it)) } } }
-        Column { rows.forEach { row -> CellEditable(row.numbers, W_Alarm) { onUpdate(row.copy(numbers = it)) } } }
-        Column { rows.forEach { row -> CellDate(row.timesDate, row.timesTime, W_Alarm) { d, t -> onUpdate(row.copy(timesDate = d, timesTime = t)) } } }
-        Column { rows.forEach { row -> CellEditable(row.periods, W_Alarm) { onUpdate(row.copy(periods = it)) } } }
+        Column { rows.forEach { row -> CellEditable(row.numbers, W_Regular) { onUpdate(row.copy(numbers = it)) } } }
+        Column { rows.forEach { row -> CellDate(row.timesDate, row.timesTime, W_OverChild) { d, t -> onUpdate(row.copy(timesDate = d, timesTime = t)) } } }
+        Column { rows.forEach { row -> CellEditable(row.periods, W_OverChild) { onUpdate(row.copy(periods = it)) } } }
     }
 }
 
