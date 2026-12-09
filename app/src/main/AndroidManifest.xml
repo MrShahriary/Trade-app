@@ -2,11 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- دسترسی به اینترنت برای دریافت دیتا -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- دسترسی به نوتیفیکیشن برای آلارم‌ها -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- دسترسی‌های لازم برای اجرای پس‌زمینه -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
@@ -20,9 +17,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CryptoForexScanner"
         tools:targetApi="31">
-        
+
         <activity
-            android:name=".MainActivity"
+            android:name=".FixedDashboardActivity"
             android:exported="true"
             android:theme="@style/Theme.CryptoForexScanner">
             <intent-filter>
@@ -30,6 +27,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:theme="@style/Theme.CryptoForexScanner" />
     </application>
 </manifest>
