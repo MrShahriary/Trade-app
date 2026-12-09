@@ -1,6 +1,7 @@
 package com.example.cryptoscanner
 
 import android.content.Context
+import android.graphics.Paint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -105,7 +106,7 @@ fun ExcelTableScreen(viewModel: TradeViewModel, onOpenSettings: () -> Unit, onOp
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().background(Color.Black).padding(4.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("ترید کاری بصری هست باید از چشمات مراقبت کنی (تاگفار بازی از بیش بااینده کنترل روان و سرمایه و تکنیکال فنی)", color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+                Text("ترید کاری بصری هست باید از چشمات مراقبت کنی (تاگفار بازی از بیش بااینده کنترل روان و سرمایه و تکنیکا)", color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Trade Assistant", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
@@ -188,10 +189,10 @@ fun TableHeader() {
                 HeaderCell("MACD", W_Alarm, 32.dp, ColorGray)
                 HeaderCell("Momentum", W_Alarm, 32.dp, ColorGray)
                 HeaderCell("Next Check", W_Date, 32.dp, ColorGray)
-                HeaderCell("", W_Alarm, 32.dp, ColorWhite)
-                HeaderCell("", W_Alarm, 32.dp, ColorWhite)
-                HeaderCell("", W_Alarm, 32.dp, ColorWhite)
-                HeaderCell("", W_Alarm, 32.dp, ColorWhite)
+                HeaderCell("", W_Alarm, 32.dp, Color.White)
+                HeaderCell("", W_Alarm, 32.dp, Color.White)
+                HeaderCell("", W_Alarm, 32.dp, Color.White)
+                HeaderCell("", W_Alarm, 32.dp, Color.White)
             }
         }
     }
@@ -215,11 +216,11 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
                     Text("Df", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Df") })
                     Text("Ch", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Ch") })
                 }
-                Box(Modifier.size(20.dp).clip(CircleShape).background(Color.Red).clickable { onDelete() }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Delete", tint = Color.White, modifier = Modifier.size(14.dp)) }
+                Box(Modifier.size(20.dp).clip(CircleShape).background(Color.Red).clickable { onDelete() }, contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Delete", tint = Color.White) }
             }
         }
-        Column { rows.forEach { CellCheckbox(it.isDefault, W_Check) { onUpdate(it.copy(isDefault = it)) } } }
-        Column { rows.forEach { CellCheckbox(it.isChosen, W_Check) { onUpdate(it.copy(isChosen = it)) } } }
+        Column { rows.forEach { row -> CellCheckbox(row.isDefault, W_Check) { checked -> onUpdate(row.copy(isDefault = checked)) } } }
+        Column { rows.forEach { row -> CellCheckbox(row.isChosen, W_Check) { checked -> onUpdate(row.copy(isChosen = checked)) } } }
         Column { rows.forEach { row -> CellDate(row.firstCheckDate, row.firstCheckTime, W_Date) { d, t -> onUpdate(row.copy(firstCheckDate = d, firstCheckTime = t)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmPrice, W_Alarm) { onUpdate(row.copy(alarmPrice = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmRsi, W_Alarm) { onUpdate(row.copy(alarmRsi = it)) } } }
@@ -237,7 +238,7 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
 @Composable
 fun CellCheckbox(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange: (Boolean) -> Unit) {
     Box(Modifier.width(width).height(40.dp).border(1.dp, BorderGray).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(18.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) { if (checked) Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        Box(Modifier.size(18.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) { if (checked) Text("✓", color = Color.White) }
     }
 }
 
@@ -245,7 +246,7 @@ fun CellCheckbox(checked: Boolean, width: androidx.compose.ui.unit.Dp, onChange:
 fun CellEditable(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
     var txt by remember(value) { mutableStateOf(value) }
     Box(Modifier.width(width).height(40.dp).border(1.dp, BorderGray), contentAlignment = Alignment.Center) {
-        BasicTextField(txt, { txt = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp), singleLine = true)
+        BasicTextField(txt, { txt = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp))
     }
 }
 
@@ -254,9 +255,9 @@ fun CellDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onC
     var d by remember(date) { mutableStateOf(date) }
     var t by remember(time) { mutableStateOf(time) }
     Column(Modifier.width(width).height(40.dp).border(1.dp, BorderGray), verticalArrangement = Arrangement.Center) {
-        BasicTextField(d, { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(top = 2.dp), singleLine = true)
+        BasicTextField(d, { d = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
         Divider(color = BorderGray, thickness = 0.5.dp)
-        BasicTextField(t, { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp), singleLine = true)
+        BasicTextField(t, { t = it; onChange(d, t) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
     }
 }
 
@@ -291,9 +292,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(16.dp)); Text("Indicator Periods", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Blue)
         Spacer(Modifier.height(8.dp)); Row { SettingInput("RSI", rsi, Modifier.weight(1f)) { rsi = it }; Spacer(Modifier.width(8.dp)); SettingInput("Mom", mom, Modifier.weight(1f)) { mom = it } }
         Spacer(Modifier.height(8.dp)); Row { SettingInput("Stoch K", stochK, Modifier.weight(1f)) { stochK = it }; Spacer(Modifier.width(8.dp)); SettingInput("Stoch D", stochD, Modifier.weight(1f)) { stochD = it } }
-        Spacer(Modifier.height(8.dp)); Row { SettingInput("MACD Fast", macdFast, Modifier.weight(1f)) { macdFast = it }; Spacer(Modifier.width(8.dp)); SettingInput("MACD Slow", macdSlow, Modifier.weight(1f)) { macdSlow = it }; Spacer(Modifier.width(8.dp)); SettingInput("Signal", macdSignal, Modifier.weight(1f)) { macdSignal = it } }
+        Spacer(Modifier.height(8.dp)); Row { SettingInput("MACD Fast", macdFast, Modifier.weight(1f)) { macdFast = it }; Spacer(Modifier.width(8.dp)); SettingInput("MACD Slow", macdSlow, Modifier.weight(1f)) { macdSlow = it } }
         Spacer(Modifier.height(32.dp))
-        Button(onClick = { prefs.edit().putString("rsi_period", rsi).putString("stoch_k", stochK).putString("stoch_d", stochD).putString("mom_period", mom).putString("macd_fast", macdFast).putString("macd_slow", macdSlow).putString("macd_signal", macdSignal).apply(); onBack() }, Modifier.fillMaxWidth().height(50.dp)) { Text("Save Settings", fontSize = 16.sp) }
+        Button(onClick = {
+            prefs.edit().putString("rsi_period", rsi).putString("stoch_k", stochK).putString("stoch_d", stochD).putString("mom_period", mom).putString("macd_fast", macdFast).putString("macd_slow", macdSlow).putString("macd_signal", macdSignal).apply()
+        }) { Text("Save") }
     }
 }
 
@@ -336,7 +339,7 @@ fun SymbolChartScreen(viewModel: TradeViewModel, symbol: String, filterType: Str
         data = result; loading = false
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") }; Text("$symbol Charts ($filterType)", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back") }; Text(symbol, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         Divider(color = Color.LightGray, thickness = 1.dp)
         if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         else if (timeframes.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No charts available for this filter.", color = Color.Gray) }
@@ -346,13 +349,24 @@ fun SymbolChartScreen(viewModel: TradeViewModel, symbol: String, filterType: Str
                 if (candles == null) Text("No data for $tf", color = Color.Red, modifier = Modifier.padding(vertical = 8.dp))
                 else {
                     Text(tf, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-                    AndroidView(factory = { context -> CandleStickChart(context).apply { description.isEnabled = false; setDrawGridBackground(false); xAxis.position = XAxis.XAxisPosition.BOTTOM; axisRight.isEnabled = false } }, update = { chart ->
+                    AndroidView(factory = { context -> CandleStickChart(context).apply {
+                        description.isEnabled = false
+                        setDrawGridBackground(false)
+                        xAxis.position = XAxis.XAxisPosition.BOTTOM
+                    } }, update = { chart ->
                         val entries = candles.mapIndexed { index, candle -> CandleEntry(index.toFloat(), candle.high.toFloat(), candle.low.toFloat(), candle.open.toFloat(), candle.close.toFloat()) }
                         val set = CandleDataSet(entries, "$symbol $tf").apply {
-                            color = Color.DarkGray.hashCode(); shadowColor = Color.Gray.hashCode(); decreasingColor = Color.Red.hashCode(); increasingColor = Color.Green.hashCode()
-                            decreasingPaintStyle = CandleDataSet.PaintStyle.FILL; increasingPaintStyle = CandleDataSet.PaintStyle.FILL; neutralColor = Color.Blue.hashCode(); setDrawValues(false)
+                            color = Color.DarkGray.hashCode()
+                            shadowColor = Color.Gray.hashCode()
+                            decreasingColor = Color.Red.hashCode()
+                            increasingColor = Color.Green.hashCode()
+                            decreasingPaintStyle = Paint.Style.FILL
+                            increasingPaintStyle = Paint.Style.FILL
+                            neutralColor = Color.Blue.hashCode()
+                            setDrawValues(false)
                         }
-                        chart.data = CandleData(set); chart.invalidate()
+                        chart.data = CandleData(set)
+                        chart.invalidate()
                     }, modifier = Modifier.fillMaxWidth().height(250.dp))
                 }
             }
