@@ -34,6 +34,7 @@ class FixedDashboardActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 val vm: TradeViewModel = viewModel(factory = TradeViewModelFactory(database.chartRowDao(), database.notificationDao(), applicationContext))
+                LaunchedEffect(Unit) { vm.checkAndInsertDefaults(false) }
                 FixedDashboardRoot(vm)
             }
         }
@@ -44,7 +45,6 @@ private val GridBorder = Color.Black
 private val HeaderGray = Color(0xFFD9D9D9)
 private val HeaderGreen = Color(0xFF00B050)
 private val HeaderLightGreen = Color(0xFF00D060)
-private val HeaderYellow = Color(0xFFFFFF00)
 private val HeaderBeige = Color(0xFFFFF2CC)
 private val HeaderCyan = Color(0xFF66F5F5)
 private val HeaderRed = Color(0xFFFF0000)
@@ -194,7 +194,7 @@ private fun FixedSymbolRows(
         Column { rows.forEach { row -> GridTextField(row.alarmMom) { onUpdate(row.copy(alarmMom = it)) } } }
         Column { rows.forEach { row -> GridDate(row.nextCheckDate, row.nextCheckTime) { date, time -> onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time)) } } }
         Column { rows.forEach { row -> GridTextField(row.regularCheckNum) { onUpdate(row.copy(regularCheckNum = it)) } } }
-        Column { rows.forEach { row -> GridCell("") } }
+        Column { rows.forEach { GridCell("", GridCellWidth, 40.dp) } }
         Column { rows.forEach { row -> GridDate(row.timesDate, row.timesTime) { date, time -> onUpdate(row.copy(timesDate = date, timesTime = time)) } } }
         Column { rows.forEach { row -> GridTextField(row.periods) { onUpdate(row.copy(periods = it)) } } }
     }
@@ -230,7 +230,7 @@ private fun GridDate(date: String, time: String, onChange: (String, String) -> U
     var timeValue by remember(time) { mutableStateOf(time) }
     Column(Modifier.width(GridCellWidth).height(40.dp).border(1.dp, GridBorder), verticalArrangement = Arrangement.Center) {
         BasicTextField(dateValue, { dateValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
-        HorizontalDivider(color = GridBorder, thickness = 0.5.dp)
+        Divider(color = GridBorder, thickness = 0.5.dp)
         BasicTextField(timeValue, { timeValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
     }
 }
