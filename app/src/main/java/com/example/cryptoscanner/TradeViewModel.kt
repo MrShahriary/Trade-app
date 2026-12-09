@@ -1,56 +1,78 @@
 package com.example.cryptoscanner
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.*
 
-class TradeViewModel(private val dao: ChartRowDao) : ViewModel() {
+class TradeViewModel(
+    private val chartDao: ChartRowDao, 
+    private val notifDao: NotificationDao,
+    private val context: Context
+) : ViewModel() {
     
-    // گروه‌بندی ردیف‌ها بر اساس نام نماد
-    val groupedSymbols = dao.getAll().map { list ->
-        list.groupBy { it.symbol }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyMap()
-    )
+    val groupedSymbols = chartDao.getAll().map { it.groupBy { row -> row.symbol } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+    val notifications = notifDao.getAllNotifications().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun checkAndInsertDefaults() {
+    fun checkAndInsertDefaults(updateFirstCheck: Boolean) {
         viewModelScope.launch {
-            if (dao.getCount() == 0) {
-                val defaults = listOf("EURUSD", "GBPUSD", "XAUUSD", "US30", "UT100")
+            val sdfDate = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
+            val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val today = sdfDate.format(Date())
+            val now = sdfTime.format(Date())
+
+            if (chartDao.getCount() == 0) {
+                val defaults = listOf("EURUSD", "GBPUSD", "XAUUSD", "US30", "UT100", "BTCUSDT")
                 defaults.forEach { addSymbol(it) }
+            } else if (updateFirstCheck) {
+                chartDao.getAll().first().forEach { row ->
+                    chartDao.update(row.copy(firstCheckDate = today, firstCheckTime = now))
+                }
             }
         }
     }
 
     fun addSymbol(symbolName: String) {
         viewModelScope.launch {
+            val sdfDate = SimpleDateFormat("yyyy.MM.dd", Locale.getDefault())
+            val sdfTime = SimpleDateFormat("HH:mm", Locale.getDefault())
             val timeframes = listOf("5m", "15m", "1H", "4H", "1D")
             timeframes.forEach { tf ->
-                dao.insert(ChartRowEntity(symbol = symbolName.uppercase(), timeframe = tf))
+                chartDao.insert(ChartRowEntity(symbol = symbolName.uppercase(), timeframe = tf, firstCheckDate = sdfDate.format(Date()), firstCheckTime = sdfTime.format(Date())))
             }
         }
     }
 
     fun updateRow(row: ChartRowEntity) {
-        viewModelScope.launch { dao.update(row) }
+        viewModelScope.launch { chartDao.update(row) }
     }
 
     fun deleteSymbol(symbol: String) {
-        viewModelScope.launch { dao.deleteBySymbol(symbol) }
+        viewModelScope.launch { chartDao.deleteBySymbol(symbol) }
+    }
+
+    fun triggerAlarm(row: ChartRowEntity, alarmName: String) {
+        viewModelScope.launch {
+            chartDao.update(row.copy(hasTriggeredAlarm = true))
+            notifDao.insertNotification(NotificationEntity(symbol = row.symbol, timeframe = row.timeframe, alarmName = alarmName))
+            NotificationHelper.showNotification(context, row.symbol, row.timeframe, alarmName)
+        }
     }
 }
 
-class TradeViewModelFactory(private val dao: ChartRowDao) : ViewModelProvider.Factory {
+class TradeViewModelFactory(
+    private val chartDao: ChartRowDao, 
+    private val notifDao: NotificationDao, 
+    private val context: Context
+) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(TradeViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return TradeViewModel(dao) as T
+            return TradeViewModel(chartDao, notifDao, context) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }
