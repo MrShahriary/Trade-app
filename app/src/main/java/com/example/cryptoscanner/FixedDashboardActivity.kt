@@ -60,7 +60,8 @@ private val HeaderOrange = Color(0xFFFFC000)
 private val GridCellWidth = 82.dp
 private val DateCellWidth = 100.dp
 private val LeftCellWidth = 76.dp
-private val HeaderHeight = 260.dp
+// Every header group ends at the same baseline above the first data row.
+private val HeaderHeight = 286.dp
 
 private const val DEFAULT_EYE_CARE_TEXT = "ترید کاری بصری هست باید از چشمات مراقبت کنی (تا گرفتار بازی از پیش بازنده کنترل روان و سرمایه و تکنیکال نشی)"
 private const val EYE_CARE_PREFS = "trade_app_dashboard"
@@ -141,7 +142,7 @@ private fun FixedDashboardScreen(
             }
         }
 
-        // The entire grid scrolls as one canvas so every table border stays aligned.
+        // Headers and data live on one fixed-width canvas so all vertical borders line up.
         Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 FixedTableHeader()
@@ -149,7 +150,9 @@ private fun FixedDashboardScreen(
                     FixedSymbolRows(symbol, rows, onUpdate = viewModel::updateRow, onDelete = { viewModel.deleteSymbol(symbol) }, onOpenChart = onOpenChart)
                 }
                 Row {
-                    GridCell("", LeftCellWidth * 3 + DateCellWidth * 2 + GridCellWidth * 8, 40.dp)
+                    // The add-symbol action occupies the final grid cell; the blank cells before
+                    // it use the same total width as the table columns above.
+                    GridCell("", LeftCellWidth * 3 + DateCellWidth + GridCellWidth * 8, 40.dp)
                     Box(Modifier.width(GridCellWidth).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4CAF50)).clickable(onClick = onAddSymbol), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Add, "Add", tint = Color.White)
@@ -161,53 +164,53 @@ private fun FixedDashboardScreen(
     }
 }
 
-/** Header geometry follows the reference sheet: A-C, D-I, J, K and L-M. */
+/** Header geometry follows the Excel reference: Symbols, Default Charts, the C-I area, then J-M. */
 @Composable
 private fun FixedTableHeader() {
-    val eyeCareWidth = DateCellWidth + GridCellWidth * 5
+    val eyeCareWidth = LeftCellWidth + DateCellWidth + GridCellWidth * 5 // C through I
     Row {
-        // A: Symbols; B: Default Charts.
+        // A-B are merged vertically through the complete header, so their bottoms match J-M.
         GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
         GridCell("Default\nCharts", LeftCellWidth, HeaderHeight, HeaderGray)
 
-        // C: blank above, with Chosen Charts at the bottom just like the reference.
-        Column {
-            GridCell("", LeftCellWidth, HeaderHeight - 52.dp, HeaderGray)
-            GridCell("Chosen\nCharts", LeftCellWidth, 52.dp, HeaderGray)
-        }
-
-        // D-I: Eye Care, Alarms, News, blank row, grouped headings and indicator labels.
+        // C-I: the four colored bands include column C, so there is no grey/white gap over
+        // Chosen Charts. In the lower header row C is the merged Chosen Charts cell.
         Column {
             GridCell("Eye Care", eyeCareWidth, 104.dp, HeaderGreen)
             GridCell("Alarms", eyeCareWidth, 52.dp, HeaderLightGreen)
             GridCell("News", eyeCareWidth, 26.dp, HeaderYellow)
             GridCell("", eyeCareWidth, 26.dp, HeaderYellow)
             Row {
-                GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
-                GridCell("(Place)", GridCellWidth, 26.dp, HeaderLightGreen)
-                GridCell("(Indicator)", GridCellWidth * 4, 26.dp, HeaderLightGreen)
-            }
-            Row {
-                GridCell("Next\nCheck", DateCellWidth, 52.dp, HeaderGray)
-                GridCell("Price", GridCellWidth, 52.dp, HeaderGray)
-                listOf("RSI", "Stoch", "MACD", "Momentum").forEach { GridCell(it, GridCellWidth, 52.dp, HeaderGray) }
+                GridCell("Chosen\nCharts", LeftCellWidth, 78.dp, HeaderGray)
+                Column {
+                    Row {
+                        GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
+                        GridCell("(Place)", GridCellWidth, 26.dp, HeaderLightGreen)
+                        GridCell("(Indicator)", GridCellWidth * 4, 26.dp, HeaderLightGreen)
+                    }
+                    Row {
+                        GridCell("Next\nCheck", DateCellWidth, 52.dp, HeaderGray)
+                        GridCell("Price", GridCellWidth, 52.dp, HeaderGray)
+                        listOf("RSI", "Stoch", "MACD", "Momentum").forEach { GridCell(it, GridCellWidth, 52.dp, HeaderGray) }
+                    }
+                }
             }
         }
 
-        // J: Regular Checks spans all header rows except its bottom Numbers cell.
+        // J: Regular Checks is merged down to the last row; Numbers fills the bottom cell.
         Column {
             GridCell("Regular\nChecks", GridCellWidth, HeaderHeight - 52.dp, HeaderBeige)
             GridCell("Numbers", GridCellWidth, 52.dp, HeaderBeige)
         }
 
-        // K: Release?; L-M: monitor and over-trading sections.
+        // K: Release? spans the full height. L-M use the reference's three merged bands.
         GridCell("Release?", GridCellWidth, HeaderHeight, HeaderCyan)
         Column {
             GridCell("Stare to Monitor\nStick to Chair", GridCellWidth * 2, 104.dp, HeaderRed)
             GridCell("Over checks\n&\nOver trades", GridCellWidth * 2, 130.dp, HeaderOrange)
             Row {
-                GridCell("Times", GridCellWidth, 26.dp, Color(0xFFFF8030))
-                GridCell("Numbers", GridCellWidth, 26.dp, Color(0xFFFF8030))
+                GridCell("Times", GridCellWidth, 52.dp, Color(0xFFFF8030))
+                GridCell("Numbers", GridCellWidth, 52.dp, Color(0xFFFF8030))
             }
         }
     }
@@ -238,8 +241,8 @@ private fun FixedSymbolRows(
                 }
             }
         }
-        // B: tapping a timeframe opens its First Check editor, keeping that feature available
-        // without inserting an extra column that would shift every spreadsheet column.
+        // B: The timeframe remains visible. Tap it to edit First Check without adding a column
+        // that would shift the spreadsheet layout.
         Column {
             rows.forEach { row ->
                 GridCell(row.timeframe, LeftCellWidth, 40.dp, textSize = 10, onClick = { firstCheckRow = row })
@@ -247,7 +250,7 @@ private fun FixedSymbolRows(
         }
         // C: chosen chart checkbox.
         Column { rows.forEach { row -> GridCheckbox(row.isChosen) { onUpdate(row.copy(isChosen = it)) } } }
-        // D: Next Check (the Time/Next Check column in the reference).
+        // D: Next Check.
         Column {
             rows.forEach { row ->
                 GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { date, time ->
@@ -255,13 +258,13 @@ private fun FixedSymbolRows(
                 }
             }
         }
-        // E-I: Place/indicator data.
+        // E-I: Place and indicator values.
         Column { rows.forEach { row -> GridTextField(row.alarmPrice, GridCellWidth) { onUpdate(row.copy(alarmPrice = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmRsi, GridCellWidth) { onUpdate(row.copy(alarmRsi = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmStoch, GridCellWidth) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMacd, GridCellWidth) { onUpdate(row.copy(alarmMacd = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMom, GridCellWidth) { onUpdate(row.copy(alarmMom = it)) } } }
-        // J: regular-check numbers; K: blank Release? data cell.
+        // J: regular-check numbers; K: the empty Release? data cells.
         Column { rows.forEach { row -> GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) } } }
         Column { rows.forEach { GridCell("", GridCellWidth, 40.dp) } }
         // L-M: times and numbers.
