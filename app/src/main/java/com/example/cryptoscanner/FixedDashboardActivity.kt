@@ -26,8 +26,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.dp
+import androidx.compose.ui.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 /** Hosts the fixed, table-based dashboard shown in the spreadsheet reference. */
@@ -116,9 +116,6 @@ private fun FixedDashboardScreen(
                 Modifier.fillMaxWidth().defaultMinSize(minHeight = 34.dp).border(1.dp, Color.White).padding(horizontal = 6.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (eyeCareText.isEmpty()) {
-                    Text("", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
-                }
                 BasicTextField(
                     value = eyeCareText,
                     onValueChange = {
@@ -127,7 +124,7 @@ private fun FixedDashboardScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center),
-                    cursorBrush = androidx.compose.ui চ.graphics.SolidColor(Color.White)
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White)
                 )
             }
             Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
@@ -169,15 +166,10 @@ private fun FixedTableHeader() {
     Row {
         GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
         GridCell("Default\nCharts", LeftCellWidth, HeaderHeight, HeaderGray)
-
-        // The chosen-chart heading is at the bottom of the tall left-hand header, as in the sheet.
         Column {
             GridCell("", LeftCellWidth, HeaderHeight - 52.dp, HeaderGray)
             GridCell("Chosen\nCharts", LeftCellWidth, 52.dp, HeaderGray)
         }
-
-        // First-check input remains available in its own aligned column, while the colored sections
-        // preserve the reference sheet's merged-cell structure and the blank row below News.
         GridCell("First\nCheck", DateCellWidth, HeaderHeight, HeaderBeige)
         Column {
             GridCell("Eye Care", alarmWidth, 104.dp, HeaderGreen)
@@ -198,9 +190,7 @@ private fun FixedTableHeader() {
             GridCell("Regular\nChecks", GridCellWidth, HeaderHeight - 26.dp, HeaderBeige)
             GridCell("Numbers", GridCellWidth, 26.dp, HeaderBeige)
         }
-        Column {
-            GridCell("Release?", GridCellWidth, HeaderHeight, HeaderCyan)
-        }
+        GridCell("Release?", GridCellWidth, HeaderHeight, HeaderCyan)
         Column {
             GridCell("Stare to Monitor\nStick to Chair", GridCellWidth * 2, 104.dp, HeaderRed)
             GridCell("Over checks\n&\nOver trades", GridCellWidth * 2, 130.dp, HeaderOrange)
@@ -243,11 +233,11 @@ private fun FixedSymbolRows(
         Column { rows.forEach { row -> GridTextField(row.alarmStoch, GridCellWidth) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMacd, GridCellWidth) { onUpdate(row.copy(alarmMacd = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMom, GridCellWidth) { onUpdate(row.copy(alarmMom = it)) } } }
-        Column { rows.forEach { row -> GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { date, time -> onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time)) } } }
-        Column { rows.forEach { row -> GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) } } }
+        Column { rows.forEach { row -> GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { date, time -> onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time)) } }
+        Column { rows.forEach { row -> GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) } }
         Column { rows.forEach { GridCell("", GridCellWidth, 40.dp) } }
-        Column { rows.forEach { row -> GridDate(row.timesDate, row.timesTime, GridCellWidth) { date, time -> onUpdate(row.copy(timesDate = date, timesTime = time)) } } }
-        Column { rows.forEach { row -> GridTextField(row.periods, GridCellWidth) { onUpdate(row.copy(periods = it)) } } }
+        Column { rows.forEach { row -> GridDate(row.timesDate, row.timesTime, GridCellWidth) { date, time -> onUpdate(row.copy(timesDate = date, timesTime = time)) } }
+        Column { rows.forEach { row -> GridTextField(row.periods, GridCellWidth) { onUpdate(row.copy(periods = it)) } }
     }
 }
 
