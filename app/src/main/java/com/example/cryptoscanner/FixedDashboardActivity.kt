@@ -112,7 +112,7 @@ private fun FixedDashboardScreen(
             Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 6.dp, vertical = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Editable spreadsheet-like merged title cell. Save each edit so the text survives restarts.
+            // Editable merged title cell; changes are persisted across app restarts.
             Box(
                 Modifier.fillMaxWidth().defaultMinSize(minHeight = 34.dp).border(1.dp, Color.White).padding(horizontal = 6.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
@@ -141,7 +141,7 @@ private fun FixedDashboardScreen(
             }
         }
 
-        // Headers and data use one fixed-width canvas and one shared horizontal scroll state.
+        // The entire grid scrolls as one canvas so every table border stays aligned.
         Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 FixedTableHeader()
@@ -161,36 +161,46 @@ private fun FixedDashboardScreen(
     }
 }
 
+/** Header geometry follows the reference sheet: A-C, D-I, J, K and L-M. */
 @Composable
 private fun FixedTableHeader() {
-    val alarmWidth = GridCellWidth * 5 + DateCellWidth
+    val eyeCareWidth = DateCellWidth + GridCellWidth * 5
     Row {
+        // A: Symbols; B: Default Charts.
         GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
         GridCell("Default\nCharts", LeftCellWidth, HeaderHeight, HeaderGray)
+
+        // C: blank above, with Chosen Charts at the bottom just like the reference.
         Column {
             GridCell("", LeftCellWidth, HeaderHeight - 52.dp, HeaderGray)
             GridCell("Chosen\nCharts", LeftCellWidth, 52.dp, HeaderGray)
         }
-        GridCell("First\nCheck", DateCellWidth, HeaderHeight, HeaderBeige)
+
+        // D-I: Eye Care, Alarms, News, blank row, grouped headings and indicator labels.
         Column {
-            GridCell("Eye Care", alarmWidth, 104.dp, HeaderGreen)
-            GridCell("Alarms", alarmWidth, 52.dp, HeaderLightGreen)
-            GridCell("News", GridCellWidth * 5, 26.dp, HeaderYellow)
-            GridCell("", GridCellWidth * 5, 26.dp, HeaderYellow)
+            GridCell("Eye Care", eyeCareWidth, 104.dp, HeaderGreen)
+            GridCell("Alarms", eyeCareWidth, 52.dp, HeaderLightGreen)
+            GridCell("News", eyeCareWidth, 26.dp, HeaderYellow)
+            GridCell("", eyeCareWidth, 26.dp, HeaderYellow)
             Row {
+                GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
                 GridCell("(Place)", GridCellWidth, 26.dp, HeaderLightGreen)
                 GridCell("(Indicator)", GridCellWidth * 4, 26.dp, HeaderLightGreen)
-                GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
             }
             Row {
-                listOf("Price", "RSI", "Stoch", "MACD", "Momentum").forEach { GridCell(it, GridCellWidth, 26.dp, HeaderGray) }
-                GridCell("Next Check", DateCellWidth, 26.dp, HeaderGray)
+                GridCell("Next\nCheck", DateCellWidth, 52.dp, HeaderGray)
+                GridCell("Price", GridCellWidth, 52.dp, HeaderGray)
+                listOf("RSI", "Stoch", "MACD", "Momentum").forEach { GridCell(it, GridCellWidth, 52.dp, HeaderGray) }
             }
         }
+
+        // J: Regular Checks spans all header rows except its bottom Numbers cell.
         Column {
-            GridCell("Regular\nChecks", GridCellWidth, HeaderHeight - 26.dp, HeaderBeige)
-            GridCell("Numbers", GridCellWidth, 26.dp, HeaderBeige)
+            GridCell("Regular\nChecks", GridCellWidth, HeaderHeight - 52.dp, HeaderBeige)
+            GridCell("Numbers", GridCellWidth, 52.dp, HeaderBeige)
         }
+
+        // K: Release?; L-M: monitor and over-trading sections.
         GridCell("Release?", GridCellWidth, HeaderHeight, HeaderCyan)
         Column {
             GridCell("Stare to Monitor\nStick to Chair", GridCellWidth * 2, 104.dp, HeaderRed)
@@ -212,8 +222,10 @@ private fun FixedSymbolRows(
     onOpenChart: (String, String) -> Unit
 ) {
     if (rows.isEmpty()) return
+    var firstCheckRow by remember { mutableStateOf<ChartRowEntity?>(null) }
     val blockHeight = 40.dp * rows.size
     Row {
+        // A: Symbol group and existing chart/delete actions.
         Box(Modifier.width(LeftCellWidth).height(blockHeight).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
                 Text(symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -226,37 +238,87 @@ private fun FixedSymbolRows(
                 }
             }
         }
-        Column { rows.forEach { row -> GridCell(row.timeframe, LeftCellWidth, 40.dp, textSize = 10) } }
+        // B: tapping a timeframe opens its First Check editor, keeping that feature available
+        // without inserting an extra column that would shift every spreadsheet column.
+        Column {
+            rows.forEach { row ->
+                GridCell(row.timeframe, LeftCellWidth, 40.dp, textSize = 10, onClick = { firstCheckRow = row })
+            }
+        }
+        // C: chosen chart checkbox.
         Column { rows.forEach { row -> GridCheckbox(row.isChosen) { onUpdate(row.copy(isChosen = it)) } } }
-        Column { rows.forEach { row -> GridDate(row.firstCheckDate, row.firstCheckTime, DateCellWidth) { date, time -> onUpdate(row.copy(firstCheckDate = date, firstCheckTime = time)) } } }
+        // D: Next Check (the Time/Next Check column in the reference).
+        Column {
+            rows.forEach { row ->
+                GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { date, time ->
+                    onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time))
+                }
+            }
+        }
+        // E-I: Place/indicator data.
         Column { rows.forEach { row -> GridTextField(row.alarmPrice, GridCellWidth) { onUpdate(row.copy(alarmPrice = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmRsi, GridCellWidth) { onUpdate(row.copy(alarmRsi = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmStoch, GridCellWidth) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMacd, GridCellWidth) { onUpdate(row.copy(alarmMacd = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMom, GridCellWidth) { onUpdate(row.copy(alarmMom = it)) } } }
-        Column { rows.forEach { row ->
-            GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { date, time ->
-                onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time))
-            }
-        } }
-        Column { rows.forEach { row ->
-            GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) }
-        } }
+        // J: regular-check numbers; K: blank Release? data cell.
+        Column { rows.forEach { row -> GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) } } }
         Column { rows.forEach { GridCell("", GridCellWidth, 40.dp) } }
-        Column { rows.forEach { row ->
-            GridDate(row.timesDate, row.timesTime, GridCellWidth) { date, time ->
-                onUpdate(row.copy(timesDate = date, timesTime = time))
+        // L-M: times and numbers.
+        Column {
+            rows.forEach { row ->
+                GridDate(row.timesDate, row.timesTime, GridCellWidth) { date, time ->
+                    onUpdate(row.copy(timesDate = date, timesTime = time))
+                }
             }
-        } }
-        Column { rows.forEach { row ->
-            GridTextField(row.periods, GridCellWidth) { onUpdate(row.copy(periods = it)) }
-        } }
+        }
+        Column { rows.forEach { row -> GridTextField(row.periods, GridCellWidth) { onUpdate(row.copy(periods = it)) } } }
+    }
+
+    firstCheckRow?.let { row ->
+        FirstCheckDialog(
+            row = row,
+            onDismiss = { firstCheckRow = null },
+            onSave = { date, time ->
+                onUpdate(row.copy(firstCheckDate = date, firstCheckTime = time))
+                firstCheckRow = null
+            }
+        )
     }
 }
 
 @Composable
-private fun GridCell(text: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, color: Color = Color.White, textSize: Int = 12) {
-    Box(Modifier.width(width).height(height).background(color).border(1.dp, GridBorder).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+private fun FirstCheckDialog(row: ChartRowEntity, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var date by remember(row.id) { mutableStateOf(row.firstCheckDate) }
+    var time by remember(row.id) { mutableStateOf(row.firstCheckTime) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("First Check — ${row.symbol} ${row.timeframe}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Date") }, singleLine = true)
+                OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Time") }, singleLine = true)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(date, time) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun GridCell(
+    text: String,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    color: Color = Color.White,
+    textSize: Int = 12,
+    onClick: (() -> Unit)? = null
+) {
+    val cellModifier = Modifier.width(width).height(height).background(color).border(1.dp, GridBorder).padding(horizontal = 2.dp)
+    Box(
+        modifier = if (onClick == null) cellModifier else cellModifier.clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
         Text(text, fontSize = textSize.sp, textAlign = TextAlign.Center, softWrap = true)
     }
 }
@@ -274,7 +336,12 @@ private fun GridCheckbox(checked: Boolean, onChange: (Boolean) -> Unit) {
 private fun GridTextField(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
     Box(Modifier.width(width).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
-        BasicTextField(text, { text = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp))
+        BasicTextField(
+            value = text,
+            onValueChange = { text = it; onChange(it) },
+            textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black),
+            modifier = Modifier.fillMaxWidth().padding(2.dp)
+        )
     }
 }
 
@@ -283,8 +350,18 @@ private fun GridDate(date: String, time: String, width: androidx.compose.ui.unit
     var dateValue by remember(date) { mutableStateOf(date) }
     var timeValue by remember(time) { mutableStateOf(time) }
     Column(Modifier.width(width).height(40.dp).border(1.dp, GridBorder), verticalArrangement = Arrangement.Center) {
-        BasicTextField(timeValue, { timeValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
+        BasicTextField(
+            value = timeValue,
+            onValueChange = { timeValue = it; onChange(dateValue, timeValue) },
+            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp)
+        )
         Divider(color = GridBorder, thickness = 0.5.dp)
-        BasicTextField(dateValue, { dateValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
+        BasicTextField(
+            value = dateValue,
+            onValueChange = { dateValue = it; onChange(dateValue, timeValue) },
+            textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp)
+        )
     }
 }
