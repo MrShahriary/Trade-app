@@ -20,14 +20,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.dp
-import androidx.compose.ui.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 /** Hosts the fixed, table-based dashboard shown in the spreadsheet reference. */
@@ -124,7 +125,7 @@ private fun FixedDashboardScreen(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White)
+                    cursorBrush = SolidColor(Color.White)
                 )
             }
             Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
@@ -233,11 +234,23 @@ private fun FixedSymbolRows(
         Column { rows.forEach { row -> GridTextField(row.alarmStoch, GridCellWidth) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMacd, GridCellWidth) { onUpdate(row.copy(alarmMacd = it)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmMom, GridCellWidth) { onUpdate(row.copy(alarmMom = it)) } } }
-        Column { rows.forEach { row -> GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { date, time -> onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time)) } }
-        Column { rows.forEach { row -> GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) } }
+        Column { rows.forEach { row ->
+            GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { date, time ->
+                onUpdate(row.copy(nextCheckDate = date, nextCheckTime = time))
+            }
+        } }
+        Column { rows.forEach { row ->
+            GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) }
+        } }
         Column { rows.forEach { GridCell("", GridCellWidth, 40.dp) } }
-        Column { rows.forEach { row -> GridDate(row.timesDate, row.timesTime, GridCellWidth) { date, time -> onUpdate(row.copy(timesDate = date, timesTime = time)) } }
-        Column { rows.forEach { row -> GridTextField(row.periods, GridCellWidth) { onUpdate(row.copy(periods = it)) } }
+        Column { rows.forEach { row ->
+            GridDate(row.timesDate, row.timesTime, GridCellWidth) { date, time ->
+                onUpdate(row.copy(timesDate = date, timesTime = time))
+            }
+        } }
+        Column { rows.forEach { row ->
+            GridTextField(row.periods, GridCellWidth) { onUpdate(row.copy(periods = it)) }
+        } }
     }
 }
 
