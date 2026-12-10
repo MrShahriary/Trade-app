@@ -1,5 +1,6 @@
 package com.example.cryptoscanner
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -28,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-/** Hosts the fixed, table-based dashboard shown in the user's reference image. */
+/** Hosts the fixed, table-based dashboard shown in the spreadsheet reference. */
 class FixedDashboardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +60,10 @@ private val GridCellWidth = 82.dp
 private val DateCellWidth = 100.dp
 private val LeftCellWidth = 76.dp
 private val HeaderHeight = 260.dp
-private val LowerHeaderHeight = 156.dp
+
+private const val DEFAULT_EYE_CARE_TEXT = "ترید کاری بصری هست باید از چشمات مراقبت کنی (تا گرفتار بازی از پیش بازنده کنترل روان و سرمایه و تکنیکال نشی)"
+private const val EYE_CARE_PREFS = "trade_app_dashboard"
+private const val EYE_CARE_TEXT_KEY = "eye_care_message"
 
 @Composable
 private fun FixedDashboardRoot(viewModel: TradeViewModel) {
@@ -69,7 +74,9 @@ private fun FixedDashboardRoot(viewModel: TradeViewModel) {
     when (page) {
         "settings" -> SettingsScreen { page = "table" }
         "notifications" -> NotificationsScreen(viewModel, onBack = { page = "table" }, onOpenChart = { symbol, filter ->
-            chartSymbol = symbol; chartFilter = filter; page = "chart"
+            chartSymbol = symbol
+            chartFilter = filter
+            page = "chart"
         })
         "chart" -> SymbolChartScreen(viewModel, chartSymbol, chartFilter) { page = "table" }
         else -> FixedDashboardScreen(
@@ -95,12 +102,34 @@ private fun FixedDashboardScreen(
     onOpenChart: (String, String) -> Unit
 ) {
     val symbols by viewModel.groupedSymbols.collectAsState()
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences(EYE_CARE_PREFS, Context.MODE_PRIVATE) }
+    var eyeCareText by remember { mutableStateOf(preferences.getString(EYE_CARE_TEXT_KEY, DEFAULT_EYE_CARE_TEXT) ?: DEFAULT_EYE_CARE_TEXT) }
+
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        Column(Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 6.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "ترید کاری بصری هست باید از چشمات مراقبت کنی (تاگفار بازی از بیش بااینده کنترل روان و سرمایه و تکنیکا)",
-                color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center
-            )
+        Column(
+            Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Editable spreadsheet-like merged title cell. Save each edit so the text survives restarts.
+            Box(
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 34.dp).border(1.dp, Color.White).padding(horizontal = 6.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (eyeCareText.isEmpty()) {
+                    Text("", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
+                BasicTextField(
+                    value = eyeCareText,
+                    onValueChange = {
+                        eyeCareText = it
+                        preferences.edit().putString(EYE_CARE_TEXT_KEY, it).apply()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center),
+                    cursorBrush = androidx.compose.ui চ.graphics.SolidColor(Color.White)
+                )
+            }
             Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
                 Text("Trade Assistant", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
@@ -114,8 +143,7 @@ private fun FixedDashboardScreen(
             }
         }
 
-        // The entire grid is one fixed-width canvas: headers, merged symbol cells and row cells
-        // share the same horizontal scroll state and cannot drift independently.
+        // Headers and data use one fixed-width canvas and one shared horizontal scroll state.
         Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 FixedTableHeader()
@@ -141,33 +169,38 @@ private fun FixedTableHeader() {
     Row {
         GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
         GridCell("Default\nCharts", LeftCellWidth, HeaderHeight, HeaderGray)
-        GridCell("Chosen\nCharts", LeftCellWidth, HeaderHeight, HeaderGray)
 
-        // Eye-care section: first-check time/date, alarm/news bands and indicator headings.
+        // The chosen-chart heading is at the bottom of the tall left-hand header, as in the sheet.
         Column {
-            GridCell("Eye Care", DateCellWidth + alarmWidth, 104.dp, HeaderGreen)
+            GridCell("", LeftCellWidth, HeaderHeight - 52.dp, HeaderGray)
+            GridCell("Chosen\nCharts", LeftCellWidth, 52.dp, HeaderGray)
+        }
+
+        // First-check input remains available in its own aligned column, while the colored sections
+        // preserve the reference sheet's merged-cell structure and the blank row below News.
+        GridCell("First\nCheck", DateCellWidth, HeaderHeight, HeaderBeige)
+        Column {
+            GridCell("Eye Care", alarmWidth, 104.dp, HeaderGreen)
+            GridCell("Alarms", alarmWidth, 52.dp, HeaderLightGreen)
+            GridCell("News", GridCellWidth * 5, 26.dp, HeaderYellow)
+            GridCell("", GridCellWidth * 5, 26.dp, HeaderYellow)
             Row {
-                Column {
-                    GridCell("First check", DateCellWidth, LowerHeaderHeight, HeaderBeige)
-                }
-                Column {
-                    GridCell("Alarms", alarmWidth, 52.dp, HeaderLightGreen)
-                    GridCell("News", GridCellWidth * 5, 26.dp, HeaderYellow)
-                    GridCell("", GridCellWidth * 5, 26.dp, HeaderYellow)
-                    Row {
-                        GridCell("(Place)", GridCellWidth, 26.dp, HeaderLightGreen)
-                        GridCell("(Indicator)", GridCellWidth * 4, 26.dp, HeaderLightGreen)
-                        GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
-                    }
-                    Row {
-                        listOf("Price", "RSI", "Stoch", "MACD", "Momentum").forEach { GridCell(it, GridCellWidth, 26.dp, HeaderGray) }
-                        GridCell("Next Check", DateCellWidth, 26.dp, HeaderGray)
-                    }
-                }
+                GridCell("(Place)", GridCellWidth, 26.dp, HeaderLightGreen)
+                GridCell("(Indicator)", GridCellWidth * 4, 26.dp, HeaderLightGreen)
+                GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
+            }
+            Row {
+                listOf("Price", "RSI", "Stoch", "MACD", "Momentum").forEach { GridCell(it, GridCellWidth, 26.dp, HeaderGray) }
+                GridCell("Next Check", DateCellWidth, 26.dp, HeaderGray)
             }
         }
-        GridCell("Regular\nChecks\n\nNumbers", GridCellWidth, HeaderHeight, HeaderBeige)
-        GridCell("Release?", GridCellWidth, HeaderHeight, HeaderCyan)
+        Column {
+            GridCell("Regular\nChecks", GridCellWidth, HeaderHeight - 26.dp, HeaderBeige)
+            GridCell("Numbers", GridCellWidth, 26.dp, HeaderBeige)
+        }
+        Column {
+            GridCell("Release?", GridCellWidth, HeaderHeight, HeaderCyan)
+        }
         Column {
             GridCell("Stare to Monitor\nStick to Chair", GridCellWidth * 2, 104.dp, HeaderRed)
             GridCell("Over checks\n&\nOver trades", GridCellWidth * 2, 130.dp, HeaderOrange)
@@ -202,8 +235,6 @@ private fun FixedSymbolRows(
                 }
             }
         }
-        // Timeframes live under Default Charts; that column has no checkbox. Chosen Charts
-        // remains the selectable column, preserving chart filtering and Df/Ch actions.
         Column { rows.forEach { row -> GridCell(row.timeframe, LeftCellWidth, 40.dp, textSize = 10) } }
         Column { rows.forEach { row -> GridCheckbox(row.isChosen) { onUpdate(row.copy(isChosen = it)) } } }
         Column { rows.forEach { row -> GridDate(row.firstCheckDate, row.firstCheckTime, DateCellWidth) { date, time -> onUpdate(row.copy(firstCheckDate = date, firstCheckTime = time)) } } }
@@ -223,7 +254,7 @@ private fun FixedSymbolRows(
 @Composable
 private fun GridCell(text: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, color: Color = Color.White, textSize: Int = 12) {
     Box(Modifier.width(width).height(height).background(color).border(1.dp, GridBorder).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
-        Text(text, fontSize = textSize.sp, textAlign = TextAlign.Center, maxLines = 3)
+        Text(text, fontSize = textSize.sp, textAlign = TextAlign.Center, softWrap = true)
     }
 }
 
@@ -249,8 +280,8 @@ private fun GridDate(date: String, time: String, width: androidx.compose.ui.unit
     var dateValue by remember(date) { mutableStateOf(date) }
     var timeValue by remember(time) { mutableStateOf(time) }
     Column(Modifier.width(width).height(40.dp).border(1.dp, GridBorder), verticalArrangement = Arrangement.Center) {
-        BasicTextField(timeValue, { timeValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+        BasicTextField(timeValue, { timeValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
         Divider(color = GridBorder, thickness = 0.5.dp)
-        BasicTextField(dateValue, { dateValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp))
+        BasicTextField(dateValue, { dateValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
     }
 }
