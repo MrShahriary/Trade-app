@@ -161,7 +161,7 @@ private fun FixedDashboardScreen(
 
 @Composable
 private fun FixedTableHeader(newsEvents: List<ForexNewsEvent>) {
-    val indicatorGroupWidth = GridCellWidth * 4 + MomentumCellWidth
+    val indicatorGroupWidth = GridCellWidth * 3 + MomentumCellWidth
     val eyeCareWidth = LeftCellWidth + DateCellWidth + indicatorGroupWidth
     Row {
         GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
