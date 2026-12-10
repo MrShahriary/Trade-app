@@ -100,7 +100,6 @@ class MainActivity : ComponentActivity() {
 
 val allAvailableSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "BTCUSDT", "ETHUSDT", "SOLUSDT")
 
-// عرض‌های دقیق برای هماهنگی کامل گرید
 val W_Timeframe = 40.dp
 val W_Symbol = 70.dp
 val W_DefaultCharts = 60.dp
@@ -208,7 +207,6 @@ fun ExcelTableScreen(
 @Composable
 fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () -> Unit) {
     Column {
-        // ردیف ۱
         Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe, Color.White)
             TableCell("", W_Symbol, Color.White)
@@ -219,7 +217,6 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("Release?", W_Alarm, ColorCyan)
             TableCell("Stare to Monitor\nStick to Chair", W_Alarm * 2, ColorRed)
         }
-        // ردیف ۲
         Row(modifier = Modifier.height(45.dp)) {
             TableCell("Symbols", W_Timeframe + W_Symbol, ColorGray)
             DefaultChartsHeader(W_DefaultCharts, lastUpdateTime, lastUpdateDate, onRefresh)
@@ -229,7 +226,6 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("", W_Alarm, Color.White)
             TableCell("Over checks\n&\nOver trades", W_Alarm * 2, ColorOrange)
         }
-        // ردیف ۳
         Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol, Color.White)
             TableCell("", W_DefaultCharts, Color.White)
@@ -242,7 +238,6 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("Times", W_Alarm, ColorOrange)
             TableCell("Numbers", W_Alarm, ColorOrange)
         }
-        // ردیف ۴
         Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol, Color.White)
             TableCell("", W_DefaultCharts, Color.White)
@@ -525,8 +520,9 @@ fun SymbolChartScreen(viewModel: TradeViewModel, symbol: String, filterType: Str
                                 val dataSet = CandleDataSet(entries, "$symbol $tf").apply {
                                     color = Color.DarkGray.hashCode(); shadowColor = Color.Gray.hashCode()
                                     decreasingColor = Color.Red.hashCode(); increasingColor = Color.Green.hashCode()
-                                    decreasingPaintStyle = com.github.mikephil.charting.data.CandleDataSet.FILL
-                                    increasingPaintStyle = com.github.mikephil.charting.data.CandleDataSet.FILL
+                                    // اصلاح خطای کامپایل در این دو خط
+                                    decreasingPaintStyle = android.graphics.Paint.Style.FILL
+                                    increasingPaintStyle = android.graphics.Paint.Style.FILL
                                     neutralColor = Color.Blue.hashCode(); setDrawValues(false)
                                 }
                                 chart.data = CandleData(dataSet); chart.invalidate()
