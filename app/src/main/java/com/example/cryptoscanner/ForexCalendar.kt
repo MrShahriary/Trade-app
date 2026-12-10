@@ -1,5 +1,6 @@
 package com.example.cryptoscanner
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,16 +8,26 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,12 +35,14 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,15 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.work.Constraints
+import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.CoroutineWorker
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +76,6 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeFormatterBuilder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -85,7 +93,6 @@ private const val EXTRA_CURRENCY = "currency"
 private const val EXTRA_TIME = "event_time"
 private val IRAN_ZONE: ZoneId = ZoneId.of("Asia/Tehran")
 
-/** A high-impact economic-calendar item, stored as an absolute instant. */
 data class ForexNewsEvent(
     val id: String,
     val currency: String,
@@ -123,9 +130,6 @@ object ForexCalendarRepository {
         while (eventType != XmlPullParser.END_DOCUMENT) {
             when (eventType) {
                 XmlPullParser.START_TAG -> if (parser.name.equals("event", true)) fields = mutableMapOf()
-                XmlPullParser.TEXT -> {
-                    // Element values are consumed by nextText() below for simpler tag handling.
-                }
                 XmlPullParser.END_TAG -> if (parser.name.equals("event", true)) {
                     fields?.let { values ->
                         val currency = (values["country"] ?: values["currency"] ?: "").trim().uppercase(Locale.ROOT)
@@ -170,7 +174,6 @@ object ForexCalendarRepository {
             DateTimeFormatter.ofPattern("h:mm a", Locale.UK)
         )
         val localTime = timeFormats.firstNotNullOfOrNull { formatter -> runCatching { LocalTime.parse(time.uppercase(Locale.US), formatter) }.getOrNull() } ?: return null
-        // The published feed's date/time fields are interpreted as UTC, then rendered in Iran time.
         return LocalDateTime.of(localDate, localTime).toInstant(ZoneOffset.UTC)
     }
 }
@@ -180,7 +183,6 @@ object ForexNewsPreferences {
     fun leadMinutes(context: Context): Int = preferences(context).getString(PREF_NEWS_LEAD_MINUTES, "10")?.toIntOrNull()?.coerceIn(1, 180) ?: 10
 }
 
-/** Schedules one local reminder per matching high-impact event. */
 object ForexNewsAlarmScheduler {
     fun schedule(context: Context, events: List<ForexNewsEvent>, symbols: Set<String>) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -275,7 +277,6 @@ fun CombinedSettingsScreen(onBack: () -> Unit) {
     var alarmEnabled by remember { mutableStateOf(prefs.getBoolean(PREF_NEWS_ALARM, true)) }
     var leadMinutes by remember { mutableStateOf(prefs.getString(PREF_NEWS_LEAD_MINUTES, "10") ?: "10") }
     var selectedSound by remember { mutableStateOf(prefs.getString(PREF_NEWS_SOUND_URI, null)) }
-    var showSoundDialog by remember { mutableStateOf(false) }
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
         selectedSound = uri?.toString()
@@ -322,7 +323,6 @@ fun CombinedSettingsScreen(onBack: () -> Unit) {
             ringtonePicker.launch(picker)
         }) { Text("Choose alarm sound") }
         TextButton(onClick = { showIndicatorSettings = true }) { Text("Indicator settings") }
-        if (showSoundDialog) AlertDialog(onDismissRequest = { showSoundDialog = false }, confirmButton = { TextButton(onClick = { showSoundDialog = false }) { Text("OK") } })
     }
 }
 
@@ -330,7 +330,7 @@ fun CombinedSettingsScreen(onBack: () -> Unit) {
 fun ForexNewsGridCell(events: List<ForexNewsEvent>, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp) {
     val today = remember { LocalDate.now(IRAN_ZONE) }
     val visible = events.filter { it.iranDate() == today }
-    androidx.compose.foundation.layout.Box(
+    Box(
         Modifier.width(width).height(height).background(androidx.compose.ui.graphics.Color.Yellow)
             .border(1.dp, androidx.compose.ui.graphics.Color.Black).horizontalScroll(rememberScrollState()),
         contentAlignment = Alignment.CenterStart
@@ -354,7 +354,7 @@ fun CachedSymbolChartScreen(viewModel: TradeViewModel, symbol: String, filterTyp
         }.distinct()
     }
     var isLoading by remember(symbol, filterType) { mutableStateOf(true) }
-    LaunchedEffect(symbol, timeframes) {
+    androidx.compose.runtime.LaunchedEffect(symbol, timeframes) {
         isLoading = true
         timeframes.forEach { viewModel.loadChart(symbol, it) }
         isLoading = false
@@ -364,10 +364,10 @@ fun CachedSymbolChartScreen(viewModel: TradeViewModel, symbol: String, filterTyp
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             Text("$symbol Charts")
         }
-        androidx.compose.material3.Divider()
-        if (isLoading) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
-        else if (timeframes.isEmpty()) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No timeframes available.") }
-        else androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().padding(8.dp)) {
+        Divider()
+        if (isLoading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
+        else if (timeframes.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No timeframes available.") }
+        else LazyColumn(Modifier.fillMaxSize().padding(8.dp)) {
             items(timeframes.size) { index ->
                 val timeframe = timeframes[index]
                 val candles = chartCache["$symbol|${timeframe.lowercase(Locale.ROOT)}"].orEmpty()
