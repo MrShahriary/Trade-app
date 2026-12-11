@@ -1,17 +1,18 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
 
 android {
-    namespace = "com.example.cryptoscanner" // نام پکیج خودتان
-    compileSdk = 34
+    namespace = "com.example.cryptoscanner"
+    compileSdk = 36 // پیشنهاد می‌شود برای Compose جدیدتر
 
     defaultConfig {
         applicationId = "com.example.cryptoscanner"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
     }
@@ -19,9 +20,8 @@ android {
     buildFeatures {
         compose = true
     }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.8" // نسخه سازگار با Kotlin 1.9.22
-    }
+    // بخش composeOptions حذف می‌شود، زیرا از Kotlin 2.0 به بعد
+    // پلاگین Compose Compiler به صورت خودکار با Kotlin هماهنگ می‌شود.
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -33,15 +33,11 @@ android {
 }
 
 dependencies {
-    // --- وابستگی‌های فعلی پروژه شما (نمونه) ---
-    implementation("androidx.core:core-ktx:1.12.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
-    implementation("androidx.activity:activity-compose:1.8.2")
-    implementation(platform("androidx.compose:compose-bom:2024.02.00"))
+    // سایر وابستگی‌های فعلی پروژه...
+    implementation(platform("androidx.compose:compose-bom:2026.10.00")) // BOM جدید برای Compose 1.10.3
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    // ... سایر وابستگی‌های فعلی (Room, Retrofit, MPAndroidChart و ...)
 
-    // --- وابستگی جدید Table-KMP ---
+    // وابستگی Table-KMP
     implementation("io.github.mamon-aburawi:table-kmp:1.0.1")
 }
