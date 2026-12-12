@@ -151,7 +151,7 @@ fun ExcelTableScreen(
                     color = Color.White, fontSize = 9.sp, textAlign = TextAlign.Center
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Trade Assistant", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("TEST NEW BUILD", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.width(8.dp))
                     IconButton(onClick = onOpenNotifications, modifier = Modifier.size(24.dp)) {
                         Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = Color.White)
