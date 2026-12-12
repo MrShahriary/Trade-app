@@ -162,15 +162,29 @@ private fun FixedDashboardScreen(
 @Composable
 private fun FixedTableHeader(newsEvents: List<ForexNewsEvent>) {
     val indicatorGroupWidth = GridCellWidth * 3 + MomentumCellWidth
-    val eyeCareWidth = LeftCellWidth + DateCellWidth + indicatorGroupWidth
+    // گروه Alarms = Time + Place + Indicator (ستون Chosen جداگانه و زیر این گروه است)
+    val alarmsGroupWidth = DateCellWidth + GridCellWidth + indicatorGroupWidth
     Row {
         GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
         GridCell("Default\nCharts", LeftCellWidth, HeaderHeight, HeaderGray)
         Column {
-            GridCell("Eye Care", eyeCareWidth, 104.dp, HeaderGreen)
-            GridCell("Alarms", eyeCareWidth, 52.dp, HeaderLightGreen)
-            GridCell("News", eyeCareWidth, 26.dp, HeaderYellow)
-            ForexNewsGridCell(newsEvents, eyeCareWidth, 26.dp)
+            // سلول سفید بالای ستون Chosen، تا ردیف‌های بالا با ردیف‌های پایین هم‌عرض شوند
+            Row {
+                GridCell("", LeftCellWidth, 104.dp, Color.White)
+                GridCell("Eye Care", alarmsGroupWidth, 104.dp, HeaderGreen)
+            }
+            Row {
+                GridCell("", LeftCellWidth, 52.dp, Color.White)
+                GridCell("Alarms", alarmsGroupWidth, 52.dp, HeaderLightGreen)
+            }
+            Row {
+                GridCell("", LeftCellWidth, 26.dp, Color.White)
+                GridCell("News", alarmsGroupWidth, 26.dp, HeaderYellow)
+            }
+            Row {
+                GridCell("", LeftCellWidth, 26.dp, Color.White)
+                ForexNewsGridCell(newsEvents, alarmsGroupWidth, 26.dp)
+            }
             Row {
                 GridCell("Chosen\nCharts", LeftCellWidth, 78.dp, HeaderGray)
                 Column {
