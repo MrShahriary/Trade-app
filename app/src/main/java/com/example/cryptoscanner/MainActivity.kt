@@ -100,19 +100,20 @@ class MainActivity : ComponentActivity() {
 
 val allAvailableSymbols = listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "BTCUSDT", "ETHUSDT", "SOLUSDT")
 
-// تعریف دقیق عرض ستون‌ها بر اساس منطق شما
+// محاسبات دقیق عرض ستون‌ها
 val W_Timeframe = 40.dp
 val W_Symbol = 70.dp
-val W_DefaultCharts = 60.dp
+val W_DefaultCharts = 70.dp
 val W_ChosenCharts = 60.dp
 val W_Date = 60.dp
-val W_Alarm = 45.dp         // GridCellWidth (برای RSI, Stoch, MACD, Price)
-val W_Momentum = 55.dp      // MomentumCellWidth (کمی پهن‌تر)
+val W_Alarm = 45.dp
+val W_Momentum = 55.dp
 
-// محاسبه عرض دقیق گروه Indicators (3 ستون معمولی + 1 ستون پهن Momentum)
-val W_IndicatorGroup = W_Alarm * 3 + W_Momentum
-// محاسبه عرض کل بخش آلارم‌ها (Time + Place + Indicators)
-val W_AlarmsGroup = W_Date + W_Alarm + W_IndicatorGroup
+val W_IndicatorGroup = W_Alarm * 3 + W_Momentum // 190.dp
+val W_AlarmsGroup = W_Date + W_Alarm + W_IndicatorGroup // 295.dp
+val W_RegularChecks = 45.dp
+val W_Release = 45.dp
+val W_OverChecks = W_Alarm * 2 // 90.dp
 
 val BorderGray = Color(0xFF000000)
 
@@ -194,14 +195,15 @@ fun ExcelTableScreen(
                                     Box(Modifier.width(W_DefaultCharts).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_ChosenCharts).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_AlarmsGroup).height(40.dp).border(1.dp, BorderGray))
-                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
-                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
+                                    Box(Modifier.width(W_RegularChecks).height(40.dp).border(1.dp, BorderGray))
+                                    Box(Modifier.width(W_Release).height(40.dp).border(1.dp, BorderGray))
                                     
                                     Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray), contentAlignment = Alignment.Center) {
                                         Box(Modifier.size(24.dp).background(Color(0xFF4CAF50), CircleShape).clickable { showAddDialog = true }, contentAlignment = Alignment.Center) {
                                             Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White)
                                         }
                                     }
+                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
                                 }
                             }
                         }
@@ -217,51 +219,54 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
     Column {
         // ردیف ۱
         Row(modifier = Modifier.height(25.dp)) {
-            TableCell("", W_Timeframe, Color.White)
-            TableCell("", W_Symbol, Color.White)
-            TableCell("", W_DefaultCharts, Color.White)
-            TableCell("", W_ChosenCharts, Color.White)
-            TableCell("Eye Care", W_AlarmsGroup, ColorEyeCare) // دقیقاً هم‌عرض بخش آلارم‌ها
-            TableCell("Regular\nChecks", W_Alarm, ColorBeige)
-            TableCell("Release?", W_Alarm, ColorCyan)
-            TableCell("Stare to Monitor\nStick to Chair", W_Alarm * 2, ColorRed)
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
+            TableCell("Eye Care", W_AlarmsGroup, ColorEyeCare)
+            TableCell("Regular\nChecks", W_RegularChecks, ColorBeige)
+            TableCell("Release?", W_Release, ColorCyan)
+            TableCell("Stare to Monitor\nStick to Chair", W_OverChecks, ColorRed)
         }
-        // ردیف ۲
-        Row(modifier = Modifier.height(45.dp)) {
-            TableCell("Symbols", W_Timeframe + W_Symbol, ColorGray)
+        // ردیف ۲ (ارتفاع بیشتر برای دکمه رفرش و تاریخ/ساعت)
+        Row(modifier = Modifier.height(50.dp)) {
+            TableCell("Symbols", W_Timeframe, ColorGray)
+            TableCell("Default\nCharts", W_Symbol, ColorGray)
             DefaultChartsHeader(W_DefaultCharts, lastUpdateTime, lastUpdateDate, onRefresh)
             TableCell("Chosen\nCharts", W_ChosenCharts, ColorGray)
             TableCell("Alarms", W_AlarmsGroup, ColorEyeCare)
-            TableCell("", W_Alarm, Color.White)
-            TableCell("", W_Alarm, Color.White)
-            TableCell("Over checks\n&\nOver trades", W_Alarm * 2, ColorOrange)
+            TableCell("Numbers", W_RegularChecks, ColorBeige)
+            TableCell("", W_Release, Color.White)
+            TableCell("Over checks\n&\nOver trades", W_OverChecks, ColorOrange)
         }
         // ردیف ۳
         Row(modifier = Modifier.height(25.dp)) {
-            TableCell("", W_Timeframe + W_Symbol, Color.White)
-            TableCell("", W_DefaultCharts, Color.White)
-            TableCell("", W_ChosenCharts, Color.White)
-            TableCell("(Time)", W_Date, ColorEyeCare)
-            TableCell("(Place)", W_Alarm, ColorEyeCare)
-            TableCell("(Indicators)", W_IndicatorGroup, ColorEyeCare) // عرض دقیقاً برابر 3*W_Alarm + W_Momentum
-            TableCell("Numbers", W_Alarm, ColorBeige)
-            TableCell("", W_Alarm, Color.White)
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
+            TableCell("News", W_AlarmsGroup, ColorNews)
+            TableCell("", W_RegularChecks, Color.White)
+            TableCell("", W_Release, Color.White)
             TableCell("Times", W_Alarm, ColorOrange)
             TableCell("Numbers", W_Alarm, ColorOrange)
         }
         // ردیف ۴
         Row(modifier = Modifier.height(25.dp)) {
-            TableCell("", W_Timeframe + W_Symbol, Color.White)
-            TableCell("", W_DefaultCharts, Color.White)
-            TableCell("", W_ChosenCharts, Color.White)
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
+            TableCell("(Time)", W_Date, ColorEyeCare)
+            TableCell("(Place)", W_Alarm, ColorEyeCare)
+            TableCell("(Indicators)", W_IndicatorGroup, ColorEyeCare)
+            TableCell("", W_RegularChecks, Color.White)
+            TableCell("", W_Release, Color.White)
+            TableCell("", W_Alarm, Color.White)
+            TableCell("", W_Alarm, Color.White)
+        }
+        // ردیف ۵
+        Row(modifier = Modifier.height(25.dp)) {
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
             TableCell("Next Check", W_Date, ColorGray)
             TableCell("Price", W_Alarm, ColorGray)
             TableCell("RSI", W_Alarm, ColorGray)
             TableCell("Stoch", W_Alarm, ColorGray)
             TableCell("MACD", W_Alarm, ColorGray)
-            TableCell("Momentum", W_Momentum, ColorGray) // عرض پهن‌تر
-            TableCell("", W_Alarm, Color.White)
-            TableCell("", W_Alarm, Color.White)
+            TableCell("Momentum", W_Momentum, ColorGray)
+            TableCell("", W_RegularChecks, Color.White)
+            TableCell("", W_Release, Color.White)
             TableCell("", W_Alarm, Color.White)
             TableCell("", W_Alarm, Color.White)
         }
@@ -275,7 +280,6 @@ fun DefaultChartsHeader(width: androidx.compose.ui.unit.Dp, lastUpdateTime: Stri
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Default\nCharts", fontSize = 8.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 9.sp)
             IconButton(onClick = onRefresh, modifier = Modifier.size(18.dp)) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color.Blue, modifier = Modifier.size(14.dp))
             }
@@ -330,11 +334,11 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
         Column { rows.forEach { row -> CellEditable(row.alarmRsi, W_Alarm) { onUpdate(row.copy(alarmRsi = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmStoch, W_Alarm) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMacd, W_Alarm) { onUpdate(row.copy(alarmMacd = it)) } } }
-        Column { rows.forEach { row -> CellEditable(row.alarmMom, W_Momentum) { onUpdate(row.copy(alarmMom = it)) } } } // ستون Momentum اینجا هم پهن‌تر است
+        Column { rows.forEach { row -> CellEditable(row.alarmMom, W_Momentum) { onUpdate(row.copy(alarmMom = it)) } } }
         
-        Column { rows.forEach { row -> CellEditable(row.numbers, W_Alarm) { onUpdate(row.copy(numbers = it)) } } }
+        Column { rows.forEach { row -> CellEditable(row.numbers, W_RegularChecks) { onUpdate(row.copy(numbers = it)) } } }
         
-        Box(Modifier.width(W_Alarm).height(200.dp).border(1.dp, BorderGray))
+        Box(Modifier.width(W_Release).height(200.dp).border(1.dp, BorderGray))
         
         Column { rows.forEach { row -> CellDate(row.timesDate, row.timesTime, W_Alarm) { d, t -> onUpdate(row.copy(timesDate = d, timesTime = t)) } } }
         Column { rows.forEach { row -> CellEditable(row.periods, W_Alarm) { onUpdate(row.copy(periods = it)) } } }
@@ -413,21 +417,21 @@ fun SettingsScreen(onBack: () -> Unit) {
         Spacer(modifier = Modifier.height(8.dp))
         Row {
             SettingInput("RSI", rsiPeriod, Modifier.weight(1f)) { rsiPeriod = it }
-            Spacer(Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             SettingInput("Mom", momPeriod, Modifier.weight(1f)) { momPeriod = it }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Row {
             SettingInput("Stoch K", stochK, Modifier.weight(1f)) { stochK = it }
-            Spacer(Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             SettingInput("Stoch D", stochD, Modifier.weight(1f)) { stochD = it }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Row {
             SettingInput("MACD Fast", macdFast, Modifier.weight(1f)) { macdFast = it }
-            Spacer(Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             SettingInput("MACD Slow", macdSlow, Modifier.weight(1f)) { macdSlow = it }
-            Spacer(Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             SettingInput("Signal", macdSignal, Modifier.weight(1f)) { macdSignal = it }
         }
         Spacer(modifier = Modifier.height(32.dp))
