@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -211,7 +213,8 @@ class ForexNewsAlarmReceiver : BroadcastReceiver() {
         val prefs = ForexNewsPreferences.preferences(context)
         val notificationsEnabled = prefs.getBoolean(PREF_NEWS_NOTIFICATIONS, true)
         val alarmEnabled = prefs.getBoolean(PREF_NEWS_ALARM, true)
-        if (!notificationsEnabled && !alarmEnabled) return
+        // اگر نوتیفیکیشن خاموش باشد چیزی نمایش داده نمی‌شود؛ صدای آلارم هم به همان نوتیفیکیشن وابسته است
+        if (!notificationsEnabled) return
         val eventId = intent.getStringExtra(EXTRA_EVENT_ID).orEmpty()
         val currency = intent.getStringExtra(EXTRA_CURRENCY).orEmpty()
         val eventTime = intent.getLongExtra(EXTRA_TIME, 0L)
@@ -326,10 +329,20 @@ fun CombinedSettingsScreen(onBack: () -> Unit) {
     }
 }
 
+// خلاصه خبرهای قرمز امروز. خبرها ۵ دقیقه بعد از زمانشان حذف می‌شوند (هر ۱۵ ثانیه بررسی می‌شود)
 @Composable
 fun ForexNewsGridCell(events: List<ForexNewsEvent>, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp) {
-    val today = remember { LocalDate.now(IRAN_ZONE) }
-    val visible = events.filter { it.iranDate() == today }
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(15_000L)
+        }
+    }
+    val today = LocalDate.now(IRAN_ZONE)
+    val visible = events.filter { event ->
+        event.iranDate() == today && nowMillis < event.eventTimeMillis + 5 * 60_000L
+    }
     Box(
         Modifier.width(width).height(height).background(androidx.compose.ui.graphics.Color.Yellow)
             .border(1.dp, androidx.compose.ui.graphics.Color.Black).horizontalScroll(rememberScrollState()),
