@@ -50,6 +50,8 @@ class FixedDashboardActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 MaterialTheme {
                     val vm: TradeViewModel = viewModel(factory = TradeViewModelFactory(database.chartRowDao(), database.notificationDao(), applicationContext))
+                    // اگر دیتابیس خالی باشد، نمادهای پیش‌فرض بی‌صدا اضافه می‌شوند (بدون پرسیدن)
+                    LaunchedEffect(Unit) { vm.checkAndInsertDefaults(false) }
                     FixedDashboardRoot(vm)
                 }
             }
@@ -80,23 +82,8 @@ private const val EYE_CARE_TEXT_KEY = "eye_care_message"
 private fun FixedDashboardRoot(viewModel: TradeViewModel) {
     var page by remember { mutableStateOf("table") }
     var showAddDialog by remember { mutableStateOf(false) }
-    var showFirstCheckDialog by remember { mutableStateOf(true) }
     var chartSymbol by remember { mutableStateOf("") }
     var chartFilter by remember { mutableStateOf("Df") }
-
-    if (showFirstCheckDialog) {
-        AlertDialog(
-            onDismissRequest = { showFirstCheckDialog = false },
-            title = { Text("Update First Check") },
-            text = { Text("Do you want to update the First Check time for all symbols to now?") },
-            confirmButton = {
-                TextButton(onClick = { viewModel.checkAndInsertDefaults(true); showFirstCheckDialog = false }) { Text("Yes") }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.checkAndInsertDefaults(false); showFirstCheckDialog = false }) { Text("No") }
-            }
-        )
-    }
 
     when (page) {
         "settings" -> CombinedSettingsScreen { page = "table" }
@@ -133,8 +120,12 @@ private fun FixedDashboardScreen(
     var lastUpdateTime by remember { mutableStateOf("--:--") }
     var lastUpdateDate by remember { mutableStateOf("--.--.----") }
 
+    // فقط تایم‌فریم‌هایی که چک‌باکس Default آن‌ها فعال است پیش‌بارگذاری می‌شوند
+    LaunchedEffect(symbols) {
+        viewModel.preloadDefaultCharts(symbols.mapValues { (_, rows) -> rows.filter { it.isDefault } })
+    }
+
     LaunchedEffect(symbols.keys.toList()) {
-        viewModel.preloadDefaultCharts(symbols)
         while (isActive) {
             val events = ForexCalendarRepository.fetchThisWeek()
             val activeSymbols = symbols.keys.map { it.uppercase(Locale.ROOT) }.toSet()
@@ -303,4 +294,51 @@ private fun FixedSymbolRows(symbol: String, rows: List<ChartRowEntity>, onUpdate
 }
 
 @Composable
-private fun FirstCheckDialog(row: ChartRowEntity, onDismiss: () -> Unit, onSave: (String, String) -> U
+private fun FirstCheckDialog(row: ChartRowEntity, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var date by remember(row.id) { mutableStateOf(row.firstCheckDate) }
+    var time by remember(row.id) { mutableStateOf(row.firstCheckTime) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("First Check — ${row.symbol} ${row.timeframe}") },
+        text = { Column { OutlinedTextField(date, { date = it }, label = { Text("Date") }); OutlinedTextField(time, { time = it }, label = { Text("Time") }) } },
+        confirmButton = { TextButton(onClick = { onSave(date, time) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun GridCell(text: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, color: Color = Color.White, textSize: Int = 12, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
+    var modifier = Modifier.width(width).height(height).background(color).border(1.dp, GridBorder)
+    if (onClick != null || onLongClick != null) modifier = modifier.pointerInput(onClick, onLongClick) {
+        detectTapGestures(onTap = { onClick?.invoke() }, onLongPress = { onLongClick?.invoke() })
+    }
+    Box(modifier.padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = textSize.sp, textAlign = TextAlign.Center, softWrap = true)
+    }
+}
+
+@Composable
+private fun GridCheckbox(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Box(Modifier.width(LeftCellWidth).height(40.dp).border(1.dp, GridBorder).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(18.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) { if (checked) Text("✓", color = Color.White) }
+    }
+}
+
+@Composable
+private fun GridTextField(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    Box(Modifier.width(width).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
+        BasicTextField(text, { text = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp))
+    }
+}
+
+@Composable
+private fun GridDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onChange: (String, String) -> Unit) {
+    var dateValue by remember(date) { mutableStateOf(date) }
+    var timeValue by remember(time) { mutableStateOf(time) }
+    Column(Modifier.width(width).height(40.dp).border(1.dp, GridBorder), verticalArrangement = Arrangement.Center) {
+        BasicTextField(timeValue, { timeValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
+        Divider(color = GridBorder, thickness = 0.5.dp)
+        BasicTextField(dateValue, { dateValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
+    }
+}
