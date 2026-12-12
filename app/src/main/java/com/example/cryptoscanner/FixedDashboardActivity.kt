@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,13 +27,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -83,6 +86,8 @@ private val IranZone = ZoneId.of("Asia/Tehran")
 private const val DEFAULT_EYE_CARE_TEXT = "ترید کاری بصری هست باید از چشمات مراقبت کنی (تا گرفتار بازی از پیش بازنده کنترل روان و سرمایه و تکنیکال نشی)"
 private const val EYE_CARE_PREFS = "trade_app_dashboard"
 private const val EYE_CARE_TEXT_KEY = "eye_care_message"
+private const val LAST_REFRESH_TIME_KEY = "last_refresh_time"
+private const val LAST_REFRESH_DATE_KEY = "last_refresh_date"
 
 @Composable
 private fun FixedDashboardRoot(viewModel: TradeViewModel) {
@@ -133,9 +138,9 @@ private fun FixedDashboardScreen(
     var eyeCareText by remember { mutableStateOf(preferences.getString(EYE_CARE_TEXT_KEY, DEFAULT_EYE_CARE_TEXT) ?: DEFAULT_EYE_CARE_TEXT) }
     var newsEvents by remember { mutableStateOf(emptyList<ForexNewsEvent>()) }
     var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    var lastUpdateTime by remember { mutableStateOf("--:--") }
-    var lastUpdateDate by remember { mutableStateOf("--.--.----") }
+    // زمان و تاریخ آخرین رفرش از SharedPreferences خوانده می‌شود، تا با رفتن به صفحه چارت پاک نشود
+    var lastUpdateTime by remember { mutableStateOf(preferences.getString(LAST_REFRESH_TIME_KEY, "--:--") ?: "--:--") }
+    var lastUpdateDate by remember { mutableStateOf(preferences.getString(LAST_REFRESH_DATE_KEY, "--.--.----") ?: "--.--.----") }
 
     LaunchedEffect(symbols.keys.toList()) {
         while (isActive) {
@@ -166,32 +171,53 @@ private fun FixedDashboardScreen(
                 }
             }
         }
+        // زوم فقط با دو انگشت انجام می‌شود و از گوشه بالا-چپ حساب می‌شود
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(0.5f, 2f); offset += pan
+            Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                val zoom = event.calculateZoom()
+                                if (zoom != 1f) scale = (scale * zoom).coerceIn(0.5f, 2f)
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
                 }
-            }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y)
+                .graphicsLayer(scaleX = scale, scaleY = scale, transformOrigin = TransformOrigin(0f, 0f))
         ) {
+            // اسکرول افقی: هدر و ردیف‌ها با هم حرکت می‌کنند تا ستون‌ها هم‌تراز بمانند
             Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxSize()) {
+                    // هدر ثابت است و با اسکرول عمودی جابه‌جا نمی‌شود
                     FixedTableHeader(newsEvents, lastUpdateTime, lastUpdateDate, onRefresh = {
-                        lastUpdateTime = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
-                        lastUpdateDate = java.text.SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(java.util.Date())
+                        val now = java.util.Date()
+                        lastUpdateTime = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+                        lastUpdateDate = java.text.SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(now)
+                        preferences.edit()
+                            .putString(LAST_REFRESH_TIME_KEY, lastUpdateTime)
+                            .putString(LAST_REFRESH_DATE_KEY, lastUpdateDate)
+                            .apply()
                         // دریافت مجدد همه چارت‌های همه نمادها و تایم‌فریم‌ها
                         viewModel.refreshAllCharts(symbols)
                     })
-                    symbols.toSortedMap().forEach { (symbol, rows) ->
-                        FixedSymbolRows(symbol, rows, onUpdate = viewModel::updateRow, onDelete = { viewModel.deleteSymbol(symbol) }, onOpenChart = onOpenChart)
-                    }
-                    // ردیف پایین: دکمه + زیر آخرین نماد ستون Symbols (سمت چپ)
-                    Row {
-                        Box(Modifier.width(LeftCellWidth).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4CAF50)).clickable(onClick = onAddSymbol), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Add, "Add", tint = Color.White)
-                            }
+                    // فقط ردیف‌های نمادها زیر هدر اسکرول عمودی دارند
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        symbols.toSortedMap().forEach { (symbol, rows) ->
+                            FixedSymbolRows(symbol, rows, onUpdate = viewModel::updateRow, onDelete = { viewModel.deleteSymbol(symbol) }, onOpenChart = onOpenChart)
                         }
-                        GridCell("", LeftCellWidth * 2 + DateCellWidth + GridCellWidth * 8 + MomentumCellWidth, 40.dp)
+                        // ردیف پایین: دکمه + زیر آخرین نماد ستون Symbols (سمت چپ)
+                        Row {
+                            Box(Modifier.width(LeftCellWidth).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4CAF50)).clickable(onClick = onAddSymbol), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Add, "Add", tint = Color.White)
+                                }
+                            }
+                            GridCell("", LeftCellWidth * 2 + DateCellWidth + GridCellWidth * 8 + MomentumCellWidth, 40.dp)
+                        }
                     }
                 }
             }
