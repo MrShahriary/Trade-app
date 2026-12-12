@@ -190,15 +190,19 @@ fun ExcelTableScreen(
                                 SymbolRow(symbol, rows, onUpdate = { viewModel.updateRow(it) }, onDelete = { viewModel.deleteSymbol(symbol) }, onOpenChart = onOpenChart)
                             }
                             item {
-                                Row(modifier = Modifier.fillMaxWidth()) {
+                                Row {
                                     Box(Modifier.width(W_Timeframe + W_Symbol).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_DefaultCharts).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_ChosenCharts).height(40.dp).border(1.dp, BorderGray))
+                                    
                                     Box(Modifier.width(W_Date + W_Alarm).height(40.dp).border(1.dp, BorderGray))
                                     
-                                    Spacer(modifier = Modifier.weight(1f))
+                                    // ستون‌های اندیکاتور دقیقاً مطابق هدر
+                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
+                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
+                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
+                                    Box(Modifier.width(W_Momentum).height(40.dp).border(1.dp, BorderGray))
                                     
-                                    Box(Modifier.width(W_IndicatorGroup).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_RegularChecks).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_Release).height(40.dp).border(1.dp, BorderGray))
                                     
@@ -222,57 +226,55 @@ fun ExcelTableScreen(
 fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () -> Unit) {
     Column {
         // ردیف ۱
-        Row(modifier = Modifier.fillMaxWidth().height(25.dp)) {
+        Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
-            TableCell("Eye Care", W_Date + W_Alarm, ColorEyeCare)
-            Spacer(modifier = Modifier.weight(1f))
-            TableCell("", W_IndicatorGroup, ColorEyeCare)
+            TableCell("Eye Care", W_AlarmsGroup, ColorEyeCare)
             TableCell("Regular\nChecks", W_RegularChecks, ColorBeige)
             TableCell("Release?", W_Release, ColorCyan)
             TableCell("Stare to Monitor\nStick to Chair", W_OverChecks, ColorRed)
         }
         // ردیف ۲ (ارتفاع بیشتر برای دکمه رفرش و تاریخ/ساعت)
-        Row(modifier = Modifier.fillMaxWidth().height(50.dp)) {
+        Row(modifier = Modifier.height(50.dp)) {
             TableCell("Symbols", W_Timeframe, ColorGray)
             TableCell("Default\nCharts", W_Symbol, ColorGray)
             DefaultChartsHeader(W_DefaultCharts, lastUpdateTime, lastUpdateDate, onRefresh)
             TableCell("Chosen\nCharts", W_ChosenCharts, ColorGray)
-            TableCell("Alarms", W_Date + W_Alarm, ColorEyeCare)
-            Spacer(modifier = Modifier.weight(1f))
-            TableCell("", W_IndicatorGroup, ColorEyeCare)
+            TableCell("Alarms", W_AlarmsGroup, ColorEyeCare)
             TableCell("Numbers", W_RegularChecks, ColorBeige)
             TableCell("", W_Release, Color.White)
             TableCell("Over checks\n&\nOver trades", W_OverChecks, ColorOrange)
         }
         // ردیف ۳
-        Row(modifier = Modifier.fillMaxWidth().height(25.dp)) {
+        Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
-            TableCell("News", W_Date + W_Alarm, ColorNews)
-            Spacer(modifier = Modifier.weight(1f))
-            TableCell("", W_IndicatorGroup, ColorNews)
+            TableCell("News", W_AlarmsGroup, ColorNews)
             TableCell("", W_RegularChecks, Color.White)
             TableCell("", W_Release, Color.White)
             TableCell("Times", W_Alarm, ColorOrange)
             TableCell("Numbers", W_Alarm, ColorOrange)
         }
-        // ردیف ۴
-        Row(modifier = Modifier.fillMaxWidth().height(25.dp)) {
+        // ردیف ۴ (تقسیم شده تا دقیقاً با ردیف ۵ هم‌تراز شود و فاصله خالی نداشته باشد)
+        Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
             TableCell("(Time)", W_Date, ColorEyeCare)
             TableCell("(Place)", W_Alarm, ColorEyeCare)
-            Spacer(modifier = Modifier.weight(1f))
-            TableCell("(Indicators)", W_IndicatorGroup, ColorEyeCare)
+            
+            // ۴ بخش برای هم‌ترازی دقیق با RSI, Stoch, MACD, Momentum
+            TableCell("(Indicator)", W_Alarm, ColorEyeCare)
+            TableCell("", W_Alarm, ColorEyeCare)
+            TableCell("", W_Alarm, ColorEyeCare)
+            TableCell("", W_Momentum, ColorEyeCare) 
+            
             TableCell("", W_RegularChecks, Color.White)
             TableCell("", W_Release, Color.White)
             TableCell("", W_Alarm, Color.White)
             TableCell("", W_Alarm, Color.White)
         }
         // ردیف ۵
-        Row(modifier = Modifier.fillMaxWidth().height(25.dp)) {
+        Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
             TableCell("Next Check", W_Date, ColorGray)
             TableCell("Price", W_Alarm, ColorGray)
-            Spacer(modifier = Modifier.weight(1f))
             TableCell("RSI", W_Alarm, ColorGray)
             TableCell("Stoch", W_Alarm, ColorGray)
             TableCell("MACD", W_Alarm, ColorGray)
@@ -301,19 +303,26 @@ fun DefaultChartsHeader(width: androidx.compose.ui.unit.Dp, lastUpdateTime: Stri
     }
 }
 
+// تمام متون در این تابع دقیقاً وسط‌چین (Center) هستند
 @Composable
 fun TableCell(text: String, width: androidx.compose.ui.unit.Dp, bg: Color = Color.White) {
     Box(
         modifier = Modifier.width(width).fillMaxHeight().background(bg).border(1.dp, BorderGray),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, fontSize = 8.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 9.sp)
+        Text(
+            text = text, 
+            fontSize = 8.sp, 
+            fontWeight = FontWeight.Bold, 
+            textAlign = TextAlign.Center, 
+            lineHeight = 9.sp
+        )
     }
 }
 
 @Composable
 fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEntity) -> Unit, onDelete: () -> Unit, onOpenChart: (String, String) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth()) {
+    Row {
         Column { 
             rows.forEach { row -> 
                 Box(Modifier.width(W_Timeframe).height(40.dp).border(1.dp, BorderGray), contentAlignment = Alignment.Center) { 
@@ -343,9 +352,6 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
         } }
         
         Column { rows.forEach { row -> CellEditable(row.alarmPrice, W_Alarm) { onUpdate(row.copy(alarmPrice = it)) } } }
-        
-        Spacer(modifier = Modifier.weight(1f))
-        
         Column { rows.forEach { row -> CellEditable(row.alarmRsi, W_Alarm) { onUpdate(row.copy(alarmRsi = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmStoch, W_Alarm) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMacd, W_Alarm) { onUpdate(row.copy(alarmMacd = it)) } } }
