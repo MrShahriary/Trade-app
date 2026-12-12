@@ -197,7 +197,6 @@ fun ExcelTableScreen(
                                     
                                     Box(Modifier.width(W_Date + W_Alarm).height(40.dp).border(1.dp, BorderGray))
                                     
-                                    // ستون‌های اندیکاتور دقیقاً مطابق هدر
                                     Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
@@ -233,7 +232,7 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("Release?", W_Release, ColorCyan)
             TableCell("Stare to Monitor\nStick to Chair", W_OverChecks, ColorRed)
         }
-        // ردیف ۲ (ارتفاع بیشتر برای دکمه رفرش و تاریخ/ساعت)
+        // ردیف ۲
         Row(modifier = Modifier.height(50.dp)) {
             TableCell("Symbols", W_Timeframe, ColorGray)
             TableCell("Default\nCharts", W_Symbol, ColorGray)
@@ -253,17 +252,16 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("Times", W_Alarm, ColorOrange)
             TableCell("Numbers", W_Alarm, ColorOrange)
         }
-        // ردیف ۴ (تقسیم شده تا دقیقاً با ردیف ۵ هم‌تراز شود و فاصله خالی نداشته باشد)
+        // ردیف ۴ (تقسیم شده تا دقیقاً با ردیف ۵ هم‌تراز شود)
         Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
             TableCell("(Time)", W_Date, ColorEyeCare)
             TableCell("(Place)", W_Alarm, ColorEyeCare)
             
-            // ۴ بخش برای هم‌ترازی دقیق با RSI, Stoch, MACD, Momentum
-            TableCell("(Indicator)", W_Alarm, ColorEyeCare)
-            TableCell("", W_Alarm, ColorEyeCare)
-            TableCell("", W_Alarm, ColorEyeCare)
-            TableCell("", W_Momentum, ColorEyeCare) 
+            TableCell("(RSI)", W_Alarm, ColorEyeCare)
+            TableCell("(Stoch)", W_Alarm, ColorEyeCare)
+            TableCell("(MACD)", W_Alarm, ColorEyeCare)
+            TableCell("(Indicator)", W_Momentum, ColorEyeCare) // دقیقاً چسبیده به Regular Checks
             
             TableCell("", W_RegularChecks, Color.White)
             TableCell("", W_Release, Color.White)
@@ -303,7 +301,6 @@ fun DefaultChartsHeader(width: androidx.compose.ui.unit.Dp, lastUpdateTime: Stri
     }
 }
 
-// تمام متون در این تابع دقیقاً وسط‌چین (Center) هستند
 @Composable
 fun TableCell(text: String, width: androidx.compose.ui.unit.Dp, bg: Color = Color.White) {
     Box(
