@@ -1,8 +1,13 @@
 package com.example.cryptoscanner
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -50,7 +56,7 @@ class FixedDashboardActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 MaterialTheme {
                     val vm: TradeViewModel = viewModel(factory = TradeViewModelFactory(database.chartRowDao(), database.notificationDao(), applicationContext))
-                    // اگر دیتابیس خالی باشد، نمادهای پیش‌فرض بی‌صدا اضافه می‌شوند (بدون پرسیدن)
+                    // اگر دیتابیس خالی باشد، نمادهای پیش‌فرض بی‌صدا اضافه می‌شوند
                     LaunchedEffect(Unit) { vm.checkAndInsertDefaults(false) }
                     FixedDashboardRoot(vm)
                 }
@@ -84,6 +90,17 @@ private fun FixedDashboardRoot(viewModel: TradeViewModel) {
     var showAddDialog by remember { mutableStateOf(false) }
     var chartSymbol by remember { mutableStateOf("") }
     var chartFilter by remember { mutableStateOf("Df") }
+
+    // درخواست اجازه نوتیفیکیشن (اندروید ۱۳ به بالا). بدون این اجازه، نوتیفیکیشن خبرها نمایش داده نمی‌شود
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     when (page) {
         "settings" -> CombinedSettingsScreen { page = "table" }
@@ -119,11 +136,6 @@ private fun FixedDashboardScreen(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var lastUpdateTime by remember { mutableStateOf("--:--") }
     var lastUpdateDate by remember { mutableStateOf("--.--.----") }
-
-    // فقط تایم‌فریم‌هایی که چک‌باکس Default آن‌ها فعال است پیش‌بارگذاری می‌شوند
-    LaunchedEffect(symbols) {
-        viewModel.preloadDefaultCharts(symbols.mapValues { (_, rows) -> rows.filter { it.isDefault } })
-    }
 
     LaunchedEffect(symbols.keys.toList()) {
         while (isActive) {
@@ -166,17 +178,20 @@ private fun FixedDashboardScreen(
                     FixedTableHeader(newsEvents, lastUpdateTime, lastUpdateDate, onRefresh = {
                         lastUpdateTime = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date())
                         lastUpdateDate = java.text.SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(java.util.Date())
+                        // دریافت مجدد همه چارت‌های همه نمادها و تایم‌فریم‌ها
+                        viewModel.refreshAllCharts(symbols)
                     })
                     symbols.toSortedMap().forEach { (symbol, rows) ->
                         FixedSymbolRows(symbol, rows, onUpdate = viewModel::updateRow, onDelete = { viewModel.deleteSymbol(symbol) }, onOpenChart = onOpenChart)
                     }
+                    // ردیف پایین: دکمه + زیر آخرین نماد ستون Symbols (سمت چپ)
                     Row {
-                        GridCell("", LeftCellWidth * 4 + DateCellWidth + GridCellWidth * 4 + MomentumCellWidth + GridCellWidth * 3, 40.dp)
-                        Box(Modifier.width(GridCellWidth).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
+                        Box(Modifier.width(LeftCellWidth).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4CAF50)).clickable(onClick = onAddSymbol), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Add, "Add", tint = Color.White)
                             }
                         }
+                        GridCell("", LeftCellWidth * 2 + DateCellWidth + GridCellWidth * 8 + MomentumCellWidth, 40.dp)
                     }
                 }
             }
@@ -193,8 +208,7 @@ private fun FixedTableHeader(newsEvents: List<ForexNewsEvent>, lastUpdateTime: S
     val topSectionWidth = LeftCellWidth + alarmsGroupWidth
     Row {
         GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
-        GridCell("Default\nCharts", LeftCellWidth, HeaderHeight, HeaderGray)
-        DefaultChartsRefreshHeader(lastUpdateTime, lastUpdateDate, onRefresh)
+        DefaultChartsHeaderCell(lastUpdateTime, lastUpdateDate, onRefresh)
         Column {
             GridCell("Eye Care", topSectionWidth, 104.dp, HeaderGreen)
             GridCell("Alarms", topSectionWidth, 52.dp, HeaderLightGreen)
@@ -233,20 +247,20 @@ private fun FixedTableHeader(newsEvents: List<ForexNewsEvent>, lastUpdateTime: S
     }
 }
 
-// ستون رفرش و زمان/تاریخ آخرین بروزرسانی (بالای ستون چک‌باکس Default)
+// سلول Default Charts: عنوان، دکمه رفرش (دریافت همه چارت‌ها)، ساعت و تاریخ آخرین رفرش
 @Composable
-private fun DefaultChartsRefreshHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () -> Unit) {
-    Box(
-        Modifier.width(LeftCellWidth).height(HeaderHeight).background(HeaderGray).border(1.dp, GridBorder),
-        contentAlignment = Alignment.Center
+private fun DefaultChartsHeaderCell(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () -> Unit) {
+    Column(
+        Modifier.width(LeftCellWidth).height(HeaderHeight).background(HeaderGray).border(1.dp, GridBorder).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton(onClick = onRefresh, modifier = Modifier.size(18.dp)) {
-                Icon(Icons.Default.Refresh, "Refresh", tint = Color.Blue, modifier = Modifier.size(14.dp))
-            }
-            Text(lastUpdateTime, fontSize = 7.sp, color = Color.Red, textAlign = TextAlign.Center)
-            Text(lastUpdateDate, fontSize = 7.sp, color = Color.Red, textAlign = TextAlign.Center)
+        Text("Default\nCharts", fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        IconButton(onClick = onRefresh, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.Refresh, "Refresh", tint = Color.Blue, modifier = Modifier.size(20.dp))
         }
+        Text(lastUpdateTime, fontSize = 8.sp, color = Color.Red, textAlign = TextAlign.Center)
+        Text(lastUpdateDate, fontSize = 8.sp, color = Color.Red, textAlign = TextAlign.Center)
     }
 }
 
@@ -256,14 +270,20 @@ private fun FixedSymbolRows(symbol: String, rows: List<ChartRowEntity>, onUpdate
     var firstCheckRow by remember { mutableStateOf<ChartRowEntity?>(null) }
     val blockHeight = 40.dp * rows.size
     Row {
-        Box(Modifier.width(LeftCellWidth).height(blockHeight).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+        Box(Modifier.width(LeftCellWidth).height(blockHeight).border(1.dp, GridBorder)) {
+            // وزن فاصله‌ها: بالا ۱ | نام تا Df/Ch ۱ | Df/Ch تا سطل آشغال ۹ | پایین ۱
+            // فاصله بین Df/Ch و سطل آشغال دقیقاً ۳ برابر فاصله قبلی (که بین ۴ فاصله مساوی بود) است
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.weight(1f))
                 Text(symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Df", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Df") })
                     Text("Ch", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Ch") })
                 }
+                Spacer(Modifier.weight(9f))
                 Box(Modifier.size(20.dp).clip(CircleShape).background(Color.Red).clickable(onClick = onDelete), contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Delete", tint = Color.White) }
+                Spacer(Modifier.weight(1f))
             }
         }
         Column {
@@ -275,7 +295,6 @@ private fun FixedSymbolRows(symbol: String, rows: List<ChartRowEntity>, onUpdate
                 )
             }
         }
-        Column { rows.forEach { row -> GridCheckbox(row.isDefault) { onUpdate(row.copy(isDefault = it)) } } }
         Column { rows.forEach { row -> GridCheckbox(row.isChosen) { onUpdate(row.copy(isChosen = it)) } } }
         Column { rows.forEach { row -> GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { d, t -> onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t)) } } }
         Column { rows.forEach { row -> GridTextField(row.alarmPrice, GridCellWidth) { onUpdate(row.copy(alarmPrice = it)) } } }
