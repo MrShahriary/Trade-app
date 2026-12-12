@@ -34,7 +34,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -215,88 +214,62 @@ fun ExcelTableScreen(
     }
 }
 
-// یک سلول هدر. اگر isRefresh = true باشد، به‌جای متن، دکمه رفرش و زمان/تاریخ نمایش داده می‌شود.
-private class HeaderCell(
-    val text: String = "",
-    val width: Dp,
-    val bg: Color = Color.White,
-    val isRefresh: Boolean = false
-)
-
-// بلوک خالی سمت چپ جدول (Symbols + Default + Chosen) که در بیشتر ردیف‌های هدر خالی است
-private val LeftBlankCell = HeaderCell(width = W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts)
-
-// همه ردیف‌های هدر از این فهرست ساخته می‌شوند.
-// هر ردیف باید جمع عرض سلول‌هایش برابر ۷۱۵ dp باشد تا با ردیف‌های داده هم‌تراز شود.
-private val TableHeaderRows: List<Pair<Dp, List<HeaderCell>>> = listOf(
-    // ردیف ۱
-    25.dp to listOf(
-        LeftBlankCell,
-        HeaderCell("Eye Care", W_AlarmsGroup, ColorEyeCare),
-        HeaderCell("Regular\nChecks", W_RegularChecks, ColorBeige),
-        HeaderCell("Release?", W_Release, ColorCyan),
-        HeaderCell("Stare to Monitor\nStick to Chair", W_OverChecks, ColorRed)
-    ),
-    // ردیف ۲ (ارتفاع بیشتر برای دکمه رفرش و تاریخ/ساعت)
-    50.dp to listOf(
-        HeaderCell("Symbols", W_Timeframe, ColorGray),
-        HeaderCell("Default\nCharts", W_Symbol, ColorGray),
-        HeaderCell(width = W_DefaultCharts, isRefresh = true),
-        HeaderCell("Chosen\nCharts", W_ChosenCharts, ColorGray),
-        HeaderCell("Alarms", W_AlarmsGroup, ColorEyeCare),
-        HeaderCell("Numbers", W_RegularChecks, ColorBeige),
-        HeaderCell(width = W_Release, bg = Color.White),
-        HeaderCell("Over checks\n&\nOver trades", W_OverChecks, ColorOrange)
-    ),
-    // ردیف ۳
-    25.dp to listOf(
-        LeftBlankCell,
-        HeaderCell("News", W_AlarmsGroup, ColorNews),
-        HeaderCell(width = W_RegularChecks),
-        HeaderCell(width = W_Release),
-        HeaderCell("Times", W_Alarm, ColorOrange),
-        HeaderCell("Numbers", W_Alarm, ColorOrange)
-    ),
-    // ردیف ۴
-    25.dp to listOf(
-        LeftBlankCell,
-        HeaderCell("(Time)", W_Date, ColorEyeCare),
-        HeaderCell("(Place)", W_Alarm, ColorEyeCare),
-        HeaderCell("(Indicators)", W_IndicatorGroup, ColorEyeCare),
-        HeaderCell(width = W_RegularChecks),
-        HeaderCell(width = W_Release),
-        HeaderCell(width = W_Alarm),
-        HeaderCell(width = W_Alarm)
-    ),
-    // ردیف ۵
-    25.dp to listOf(
-        LeftBlankCell,
-        HeaderCell("Next Check", W_Date, ColorGray),
-        HeaderCell("Price", W_Alarm, ColorGray),
-        HeaderCell("RSI", W_Alarm, ColorGray),
-        HeaderCell("Stoch", W_Alarm, ColorGray),
-        HeaderCell("MACD", W_Alarm, ColorGray),
-        HeaderCell("Momentum", W_Momentum, ColorGray),
-        HeaderCell(width = W_RegularChecks),
-        HeaderCell(width = W_Release),
-        HeaderCell(width = W_Alarm),
-        HeaderCell(width = W_Alarm)
-    )
-)
-
 @Composable
 fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () -> Unit) {
     Column {
-        TableHeaderRows.forEach { (height, cells) ->
-            Row(modifier = Modifier.height(height)) {
-                cells.forEach { cell ->
-                    if (cell.isRefresh) {
-                        DefaultChartsHeader(cell.width, lastUpdateTime, lastUpdateDate, onRefresh)
-                    } else {
-                        TableCell(cell.text, cell.width, cell.bg)
-                    }
-                }
-            }
+        // ردیف ۱
+        Row(modifier = Modifier.height(25.dp)) {
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
+            TableCell("Eye Care", W_AlarmsGroup, ColorEyeCare)
+            TableCell("", 45.dp, Color.Magenta) // TEST: خط تست، بعد از تست حذف شود
+            TableCell("Regular\nChecks", W_RegularChecks, ColorBeige)
+            TableCell("Release?", W_Release, ColorCyan)
+            TableCell("Stare to Monitor\nStick to Chair", W_OverChecks, ColorRed)
+        }
+        // ردیف ۲ (ارتفاع بیشتر برای دکمه رفرش و تاریخ/ساعت)
+        Row(modifier = Modifier.height(50.dp)) {
+            TableCell("Symbols", W_Timeframe, ColorGray)
+            TableCell("Default\nCharts", W_Symbol, ColorGray)
+            DefaultChartsHeader(W_DefaultCharts, lastUpdateTime, lastUpdateDate, onRefresh)
+            TableCell("Chosen\nCharts", W_ChosenCharts, ColorGray)
+            TableCell("Alarms", W_AlarmsGroup, ColorEyeCare)
+            TableCell("Numbers", W_RegularChecks, ColorBeige)
+            TableCell("", W_Release, Color.White)
+            TableCell("Over checks\n&\nOver trades", W_OverChecks, ColorOrange)
+        }
+        // ردیف ۳
+        Row(modifier = Modifier.height(25.dp)) {
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
+            TableCell("News", W_AlarmsGroup, ColorNews)
+            TableCell("", W_RegularChecks, Color.White)
+            TableCell("", W_Release, Color.White)
+            TableCell("Times", W_Alarm, ColorOrange)
+            TableCell("Numbers", W_Alarm, ColorOrange)
+        }
+        // ردیف ۴
+        Row(modifier = Modifier.height(25.dp)) {
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
+            TableCell("(Time)", W_Date, ColorEyeCare)
+            TableCell("(Place)", W_Alarm, ColorEyeCare)
+            TableCell("(Indicators)", W_IndicatorGroup, ColorEyeCare)
+            TableCell("", W_RegularChecks, Color.White)
+            TableCell("", W_Release, Color.White)
+            TableCell("", W_Alarm, Color.White)
+            TableCell("", W_Alarm, Color.White)
+        }
+        // ردیف ۵
+        Row(modifier = Modifier.height(25.dp)) {
+            TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
+            TableCell("Next Check", W_Date, ColorGray)
+            TableCell("Price", W_Alarm, ColorGray)
+            TableCell("RSI", W_Alarm, ColorGray)
+            TableCell("Stoch", W_Alarm, ColorGray)
+            TableCell("MACD", W_Alarm, ColorGray)
+            TableCell("Momentum", W_Momentum, ColorGray)
+            TableCell("", W_RegularChecks, Color.White)
+            TableCell("", W_Release, Color.White)
+            TableCell("", W_Alarm, Color.White)
+            TableCell("", W_Alarm, Color.White)
         }
     }
 }
