@@ -44,6 +44,28 @@ class TradeViewModel(
         }
     }
 
+    /**
+     * Downloads every chart of every symbol and timeframe again (ignores the cache).
+     * If a download fails, the previously cached data for that chart is kept.
+     */
+    fun refreshAllCharts(symbols: Map<String, List<ChartRowEntity>>) {
+        viewModelScope.launch {
+            val semaphore = Semaphore(permits = 3)
+            coroutineScope {
+                symbols.flatMap { (symbol, rows) -> rows.map { row ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val data = DataFetcher.fetchCandles(symbol, row.timeframe.lowercase(Locale.ROOT))
+                            if (data.isNotEmpty()) {
+                                _chartCache.update { it + (chartKey(symbol, row.timeframe) to data) }
+                            }
+                        }
+                    }
+                } }.awaitAll()
+            }
+        }
+    }
+
     suspend fun loadChart(symbol: String, timeframe: String): List<Candle> {
         val key = chartKey(symbol, timeframe)
         _chartCache.value[key]?.let { return it }
