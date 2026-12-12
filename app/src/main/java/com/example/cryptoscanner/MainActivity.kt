@@ -1,3 +1,4 @@
+
 package com.example.cryptoscanner
 
 import android.content.Context
@@ -54,13 +55,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 val viewModel: TradeViewModel = viewModel(factory = TradeViewModelFactory(db.chartRowDao(), db.notificationDao(), applicationContext))
-                
+
                 var showSettings by remember { mutableStateOf(false) }
                 var showChartsScreen by remember { mutableStateOf(false) }
                 var showNotificationsScreen by remember { mutableStateOf(false) }
                 var selectedSymbol by remember { mutableStateOf("") }
-                var chartFilter by remember { mutableStateOf("Df") } 
-                
+                var chartFilter by remember { mutableStateOf("Df") }
+
                 var showFirstCheckDialog by remember { mutableStateOf(true) }
                 if (showFirstCheckDialog) {
                     AlertDialog(
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
-                
+
                 Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
                     when {
                         showSettings -> SettingsScreen(onBack = { showSettings = false })
@@ -84,11 +85,11 @@ class MainActivity : ComponentActivity() {
                         })
                         showChartsScreen -> SymbolChartScreen(viewModel = viewModel, symbol = selectedSymbol, filterType = chartFilter, onBack = { showChartsScreen = false })
                         else -> ExcelTableScreen(
-                            viewModel = viewModel, 
+                            viewModel = viewModel,
                             onOpenSettings = { showSettings = true },
                             onOpenNotifications = { showNotificationsScreen = true },
-                            onOpenChart = { symbol, filter -> 
-                                selectedSymbol = symbol; chartFilter = filter; showChartsScreen = true 
+                            onOpenChart = { symbol, filter ->
+                                selectedSymbol = symbol; chartFilter = filter; showChartsScreen = true
                             }
                         )
                     }
@@ -109,8 +110,12 @@ val W_Date = 60.dp
 val W_Alarm = 45.dp
 val W_Momentum = 55.dp
 
-val W_IndicatorGroup = W_Alarm * 3 + W_Momentum // 190.dp
-val W_AlarmsGroup = W_Date + W_Alarm + W_IndicatorGroup // 295.dp
+// اصلاح شده: چهار ستون 45dp به علاوه Momentum
+val W_IndicatorGroup = W_Alarm * 4 + W_Momentum // 235.dp
+
+// اصلاح شده: عرض گروه اصلی متناسب با عرض واقعی Indicator
+val W_AlarmsGroup = W_Date + W_Alarm + W_IndicatorGroup // 340.dp
+
 val W_RegularChecks = 45.dp
 val W_Release = 45.dp
 val W_OverChecks = W_Alarm * 2 // 90.dp
@@ -128,7 +133,7 @@ val ColorGray = Color(0xFFE0E0E0)
 
 @Composable
 fun ExcelTableScreen(
-    viewModel: TradeViewModel, 
+    viewModel: TradeViewModel,
     onOpenSettings: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenChart: (String, String) -> Unit
@@ -194,17 +199,10 @@ fun ExcelTableScreen(
                                     Box(Modifier.width(W_Timeframe + W_Symbol).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_DefaultCharts).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_ChosenCharts).height(40.dp).border(1.dp, BorderGray))
-                                    
-                                    Box(Modifier.width(W_Date + W_Alarm).height(40.dp).border(1.dp, BorderGray))
-                                    
-                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
-                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
-                                    Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray))
-                                    Box(Modifier.width(W_Momentum).height(40.dp).border(1.dp, BorderGray))
-                                    
+                                    Box(Modifier.width(W_AlarmsGroup).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_RegularChecks).height(40.dp).border(1.dp, BorderGray))
                                     Box(Modifier.width(W_Release).height(40.dp).border(1.dp, BorderGray))
-                                    
+
                                     Box(Modifier.width(W_Alarm).height(40.dp).border(1.dp, BorderGray), contentAlignment = Alignment.Center) {
                                         Box(Modifier.size(24.dp).background(Color(0xFF4CAF50), CircleShape).clickable { showAddDialog = true }, contentAlignment = Alignment.Center) {
                                             Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White)
@@ -232,6 +230,7 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("Release?", W_Release, ColorCyan)
             TableCell("Stare to Monitor\nStick to Chair", W_OverChecks, ColorRed)
         }
+
         // ردیف ۲
         Row(modifier = Modifier.height(50.dp)) {
             TableCell("Symbols", W_Timeframe, ColorGray)
@@ -243,6 +242,7 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("", W_Release, Color.White)
             TableCell("Over checks\n&\nOver trades", W_OverChecks, ColorOrange)
         }
+
         // ردیف ۳
         Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
@@ -252,22 +252,19 @@ fun TableHeader(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () ->
             TableCell("Times", W_Alarm, ColorOrange)
             TableCell("Numbers", W_Alarm, ColorOrange)
         }
-        // ردیف ۴ (تقسیم شده تا دقیقاً با ردیف ۵ هم‌تراز شود)
+
+        // ردیف ۴
         Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
             TableCell("(Time)", W_Date, ColorEyeCare)
             TableCell("(Place)", W_Alarm, ColorEyeCare)
-            
-            TableCell("(RSI)", W_Alarm, ColorEyeCare)
-            TableCell("(Stoch)", W_Alarm, ColorEyeCare)
-            TableCell("(MACD)", W_Alarm, ColorEyeCare)
-            TableCell("(Indicator)", W_Momentum, ColorEyeCare) // دقیقاً چسبیده به Regular Checks
-            
+            TableCell("(Indicators)", W_IndicatorGroup, ColorEyeCare)
             TableCell("", W_RegularChecks, Color.White)
             TableCell("", W_Release, Color.White)
             TableCell("", W_Alarm, Color.White)
             TableCell("", W_Alarm, Color.White)
         }
+
         // ردیف ۵
         Row(modifier = Modifier.height(25.dp)) {
             TableCell("", W_Timeframe + W_Symbol + W_DefaultCharts + W_ChosenCharts, Color.White)
@@ -307,27 +304,21 @@ fun TableCell(text: String, width: androidx.compose.ui.unit.Dp, bg: Color = Colo
         modifier = Modifier.width(width).fillMaxHeight().background(bg).border(1.dp, BorderGray),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text, 
-            fontSize = 8.sp, 
-            fontWeight = FontWeight.Bold, 
-            textAlign = TextAlign.Center, 
-            lineHeight = 9.sp
-        )
+        Text(text, fontSize = 8.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 9.sp)
     }
 }
 
 @Composable
 fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEntity) -> Unit, onDelete: () -> Unit, onOpenChart: (String, String) -> Unit) {
     Row {
-        Column { 
-            rows.forEach { row -> 
-                Box(Modifier.width(W_Timeframe).height(40.dp).border(1.dp, BorderGray), contentAlignment = Alignment.Center) { 
-                    Text(row.timeframe, fontSize = 10.sp, fontWeight = FontWeight.Bold) 
-                } 
-            } 
+        Column {
+            rows.forEach { row ->
+                Box(Modifier.width(W_Timeframe).height(40.dp).border(1.dp, BorderGray), contentAlignment = Alignment.Center) {
+                    Text(row.timeframe, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        
+
         Box(Modifier.width(W_Symbol).height(200.dp).border(1.dp, BorderGray), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
                 Text(symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -343,21 +334,23 @@ fun SymbolRow(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEnt
 
         Column { rows.forEach { row -> CellCheckbox(row.isDefault, W_DefaultCharts) { onUpdate(row.copy(isDefault = it)) } } }
         Column { rows.forEach { row -> CellCheckbox(row.isChosen, W_ChosenCharts) { onUpdate(row.copy(isChosen = it)) } } }
-        
-        Column { rows.forEach { row -> 
-            CellDate(row.nextCheckDate, row.nextCheckTime, W_Date) { d, t -> onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t)) } 
-        } }
-        
+
+        Column {
+            rows.forEach { row ->
+                CellDate(row.nextCheckDate, row.nextCheckTime, W_Date) { d, t -> onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t)) }
+            }
+        }
+
         Column { rows.forEach { row -> CellEditable(row.alarmPrice, W_Alarm) { onUpdate(row.copy(alarmPrice = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmRsi, W_Alarm) { onUpdate(row.copy(alarmRsi = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmStoch, W_Alarm) { onUpdate(row.copy(alarmStoch = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMacd, W_Alarm) { onUpdate(row.copy(alarmMacd = it)) } } }
         Column { rows.forEach { row -> CellEditable(row.alarmMom, W_Momentum) { onUpdate(row.copy(alarmMom = it)) } } }
-        
+
         Column { rows.forEach { row -> CellEditable(row.numbers, W_RegularChecks) { onUpdate(row.copy(numbers = it)) } } }
-        
+
         Box(Modifier.width(W_Release).height(200.dp).border(1.dp, BorderGray))
-        
+
         Column { rows.forEach { row -> CellDate(row.timesDate, row.timesTime, W_Alarm) { d, t -> onUpdate(row.copy(timesDate = d, timesTime = t)) } } }
         Column { rows.forEach { row -> CellEditable(row.periods, W_Alarm) { onUpdate(row.copy(periods = it)) } } }
     }
