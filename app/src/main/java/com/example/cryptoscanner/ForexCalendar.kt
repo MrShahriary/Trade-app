@@ -268,12 +268,7 @@ object ForexCalendarBackgroundSync {
 }
 
 @Composable
-fun CombinedSettingsScreen(onBack: () -> Unit) {
-    var showIndicatorSettings by remember { mutableStateOf(false) }
-    if (showIndicatorSettings) {
-        SettingsScreen(onBack = { showIndicatorSettings = false })
-        return
-    }
+fun CombinedSettingsScreen(onBack: () -> Unit, onIndicatorSettings: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { ForexNewsPreferences.preferences(context) }
     var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean(PREF_NEWS_NOTIFICATIONS, true)) }
@@ -325,7 +320,7 @@ fun CombinedSettingsScreen(onBack: () -> Unit) {
             }
             ringtonePicker.launch(picker)
         }) { Text("Choose alarm sound") }
-        TextButton(onClick = { showIndicatorSettings = true }) { Text("Indicator settings") }
+        TextButton(onClick = onIndicatorSettings) { Text("Indicator settings") }
     }
 }
 
