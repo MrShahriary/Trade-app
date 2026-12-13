@@ -1,411 +1,441 @@
 package com.example.cryptoscanner
 
 import android.Manifest
-import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Divider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.WorkerParameters
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
-import java.io.ByteArrayInputStream
-import java.time.Instant
+import kotlinx.coroutines.isActive
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
-private const val CALENDAR_FEED_URL = "https://cdn-nfs.faireconomy.media/ff_calendar_thisweek.xml"
-private const val NEWS_PREFS = "trade_app_news_settings"
-private const val PREF_NEWS_NOTIFICATIONS = "news_notifications_enabled"
-private const val PREF_NEWS_ALARM = "news_alarm_enabled"
-private const val PREF_NEWS_LEAD_MINUTES = "news_lead_minutes"
-private const val PREF_NEWS_SOUND_URI = "news_alarm_sound_uri"
-private const val PREF_NEWS_SEEN_PREFIX = "news_seen_"
-private const val WORK_NAME = "forex_calendar_refresh"
-private const val ACTION_NEWS_ALARM = "com.example.cryptoscanner.FOREX_NEWS_ALARM"
-private const val EXTRA_EVENT_ID = "event_id"
-private const val EXTRA_CURRENCY = "currency"
-private const val EXTRA_TIME = "event_time"
-private val IRAN_ZONE: ZoneId = ZoneId.of("Asia/Tehran")
-
-data class ForexNewsEvent(
-    val id: String,
-    val currency: String,
-    val impact: String,
-    val eventTimeMillis: Long
-) {
-    fun iranTime(): String = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-        .withZone(IRAN_ZONE).format(Instant.ofEpochMilli(eventTimeMillis))
-
-    fun iranDate(): LocalDate = Instant.ofEpochMilli(eventTimeMillis).atZone(IRAN_ZONE).toLocalDate()
-    fun displayText(): String = "$currency ${iranTime()}"
-}
-
-object ForexCalendarRepository {
-    private val httpClient = OkHttpClient()
-
-    suspend fun fetchThisWeek(): List<ForexNewsEvent> = withContext(Dispatchers.IO) {
-        try {
-            val response = httpClient.newCall(
-                Request.Builder().url(CALENDAR_FEED_URL).header("User-Agent", "TradeAssistant/1.0").build()
-            ).execute()
-            val xml = response.use { it.body?.string() } ?: return@withContext emptyList()
-            parse(xml)
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun parse(xml: String): List<ForexNewsEvent> {
-        val parser = XmlPullParserFactory.newInstance().newPullParser()
-        parser.setInput(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), "UTF-8")
-        val result = mutableListOf<ForexNewsEvent>()
-        var fields: MutableMap<String, String>? = null
-        var eventType = parser.eventType
-        while (eventType != XmlPullParser.END_DOCUMENT) {
-            when (eventType) {
-                XmlPullParser.START_TAG -> if (parser.name.equals("event", true)) fields = mutableMapOf()
-                XmlPullParser.END_TAG -> if (parser.name.equals("event", true)) {
-                    fields?.let { values ->
-                        val currency = (values["country"] ?: values["currency"] ?: "").trim().uppercase(Locale.ROOT)
-                        val impact = (values["impact"] ?: values["importance"] ?: "").trim()
-                        val title = values["title"].orEmpty()
-                        val time = parseEventTime(values["date"].orEmpty(), values["time"].orEmpty())
-                        if (currency.matches(Regex("[A-Z]{3}")) && impact.contains("high", true) && time != null) {
-                            val id = "${currency}_${time.toEpochMilli()}_${title.hashCode()}"
-                            result += ForexNewsEvent(id, currency, impact, time.toEpochMilli())
-                        }
-                    }
-                    fields = null
+class FixedDashboardActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ForexCalendarBackgroundSync.ensureScheduled(applicationContext)
+        val database = AppDatabase.getDatabase(applicationContext)
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                MaterialTheme {
+                    val vm: TradeViewModel = viewModel(factory = TradeViewModelFactory(database.chartRowDao(), database.notificationDao(), applicationContext))
+                    // اگر دیتابیس خالی باشد، نمادهای پیش‌فرض بی‌صدا اضافه می‌شوند
+                    LaunchedEffect(Unit) { vm.checkAndInsertDefaults(false) }
+                    FixedDashboardRoot(vm)
                 }
             }
-            if (eventType == XmlPullParser.START_TAG && fields != null && !parser.name.equals("event", true)) {
-                val name = parser.name.lowercase(Locale.ROOT)
-                val value = try { parser.nextText() } catch (_: Exception) { "" }
-                fields?.set(name, value)
-            }
-            eventType = parser.next()
-        }
-        return result.distinctBy { it.id }
-    }
-
-    private fun parseEventTime(dateText: String, timeText: String): Instant? {
-        val date = dateText.trim()
-        val time = timeText.trim()
-        if (date.isBlank() || time.isBlank() || time.contains("all day", true) || time.contains("tentative", true)) return null
-        runCatching { return Instant.parse(date) }
-        runCatching { return java.time.OffsetDateTime.parse(date).toInstant() }
-        val dateFormats = listOf(
-            DateTimeFormatter.ISO_LOCAL_DATE,
-            DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.US),
-            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US),
-            DateTimeFormatter.ofPattern("EEE MMM d, yyyy", Locale.US)
-        )
-        val localDate = dateFormats.firstNotNullOfOrNull { formatter -> runCatching { LocalDate.parse(date, formatter) }.getOrNull() } ?: return null
-        val timeFormats = listOf(
-            DateTimeFormatter.ofPattern("H:mm", Locale.US),
-            DateTimeFormatter.ofPattern("HH:mm", Locale.US),
-            DateTimeFormatter.ofPattern("h:mm a", Locale.US),
-            DateTimeFormatter.ofPattern("h:mm a", Locale.UK)
-        )
-        val localTime = timeFormats.firstNotNullOfOrNull { formatter -> runCatching { LocalTime.parse(time.uppercase(Locale.US), formatter) }.getOrNull() } ?: return null
-        return LocalDateTime.of(localDate, localTime).toInstant(ZoneOffset.UTC)
-    }
-}
-
-object ForexNewsPreferences {
-    fun preferences(context: Context) = context.getSharedPreferences(NEWS_PREFS, Context.MODE_PRIVATE)
-    fun leadMinutes(context: Context): Int = preferences(context).getString(PREF_NEWS_LEAD_MINUTES, "10")?.toIntOrNull()?.coerceIn(1, 180) ?: 10
-}
-
-object ForexNewsAlarmScheduler {
-    fun schedule(context: Context, events: List<ForexNewsEvent>, symbols: Set<String>) {
-        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val leadMillis = ForexNewsPreferences.leadMinutes(context) * 60_000L
-        val activeEvents = events.filter { event -> symbols.any { it.uppercase(Locale.ROOT).contains(event.currency) } }
-        activeEvents.forEach { event ->
-            val triggerAt = event.eventTimeMillis - leadMillis
-            if (triggerAt <= System.currentTimeMillis()) return@forEach
-            val intent = Intent(context, ForexNewsAlarmReceiver::class.java).apply {
-                action = ACTION_NEWS_ALARM
-                putExtra(EXTRA_EVENT_ID, event.id)
-                putExtra(EXTRA_CURRENCY, event.currency)
-                putExtra(EXTRA_TIME, event.eventTimeMillis)
-            }
-            val pending = PendingIntent.getBroadcast(
-                context, event.id.hashCode(), intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
     }
 }
 
-class ForexNewsAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val prefs = ForexNewsPreferences.preferences(context)
-        val notificationsEnabled = prefs.getBoolean(PREF_NEWS_NOTIFICATIONS, true)
-        val alarmEnabled = prefs.getBoolean(PREF_NEWS_ALARM, true)
-        // اگر نوتیفیکیشن خاموش باشد چیزی نمایش داده نمی‌شود؛ صدای آلارم هم به همان نوتیفیکیشن وابسته است
-        if (!notificationsEnabled) return
-        val eventId = intent.getStringExtra(EXTRA_EVENT_ID).orEmpty()
-        val currency = intent.getStringExtra(EXTRA_CURRENCY).orEmpty()
-        val eventTime = intent.getLongExtra(EXTRA_TIME, 0L)
-        if (eventId.isBlank() || currency.isBlank() || eventTime <= 0L) return
-        if (prefs.getBoolean(PREF_NEWS_SEEN_PREFIX + eventId, false)) return
-        prefs.edit().putBoolean(PREF_NEWS_SEEN_PREFIX + eventId, true).apply()
+private val GridBorder = Color.Black
+private val HeaderGray = Color(0xFFD9D9D9)
+private val HeaderGreen = Color(0xFF009900)
+private val HeaderLightGreen = Color(0xFF00D060)
+private val HeaderYellow = Color.Yellow
+private val HeaderBeige = Color(0xFFFFF2CC)
+private val HeaderCyan = Color.Cyan
+private val HeaderRed = Color.Red
+private val HeaderOrange = Color(0xFFFFC000)
+private val GridCellWidth = 82.dp
+private val MomentumCellWidth = 108.dp
+private val DateCellWidth = 100.dp
+private val LeftCellWidth = 76.dp
+private val HeaderHeight = 286.dp
+private val IranZone = ZoneId.of("Asia/Tehran")
+private const val DEFAULT_EYE_CARE_TEXT = "ترید کاری بصری هست باید از چشمات مراقبت کنی (تا گرفتار بازی از پیش بازنده کنترل روان و سرمایه و تکنیکال نشی)"
+private const val EYE_CARE_PREFS = "trade_app_dashboard"
+private const val EYE_CARE_TEXT_KEY = "eye_care_message"
+private const val LAST_REFRESH_TIME_KEY = "last_refresh_time"
+private const val LAST_REFRESH_DATE_KEY = "last_refresh_date"
 
+@Composable
+private fun FixedDashboardRoot(viewModel: TradeViewModel) {
+    // پشته ناوبری: هر صفحه باز شده در این لیست قرار می‌گیرد و دکمه برگشت به صفحه قبلی برمی‌گردد
+    val backStack = remember { mutableStateListOf("table") }
+    val page = backStack.last()
+    var showAddDialog by remember { mutableStateOf(false) }
+    var chartSymbol by remember { mutableStateOf("") }
+    var chartFilter by remember { mutableStateOf("Df") }
+    var tableScale by remember { mutableStateOf(1f) }
+
+    fun navigate(target: String) { backStack.add(target) }
+    fun goBack() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+
+    // دکمه برگشت موبایل: اول پنجره افزودن نماد را می‌بندد، بعد به صفحه قبلی می‌رود
+    BackHandler(enabled = showAddDialog || backStack.size > 1) {
+        if (showAddDialog) showAddDialog = false else goBack()
+    }
+
+    // درخواست اجازه نوتیفیکیشن (اندروید ۱۳ به بالا). بدون این اجازه، نوتیفیکیشن خبرها نمایش داده نمی‌شود
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-
-        val selectedSound = prefs.getString(PREF_NEWS_SOUND_URI, null)
-        val soundUri = if (alarmEnabled) selectedSound?.let(Uri::parse)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) else null
-        val channelId = "forex_news_${if (alarmEnabled) (soundUri?.toString()?.hashCode() ?: 0) else "silent"}"
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(channelId) == null) {
-            val channel = NotificationChannel(channelId, "Forex high-impact news", if (alarmEnabled) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT)
-            channel.setSound(soundUri, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            manager.createNotificationChannel(channel)
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val iranTime = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(IRAN_ZONE).format(Instant.ofEpochMilli(eventTime))
-        val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Forex news: $currency")
-            .setContentText("High-impact event at $iranTime Iran time")
-            .setPriority(if (alarmEnabled) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(eventId.hashCode(), notification) }
     }
-}
 
-class ForexCalendarRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val events = ForexCalendarRepository.fetchThisWeek()
-        val database = AppDatabase.getDatabase(applicationContext)
-        val symbols = database.chartRowDao().getAll().first().map { it.symbol }.toSet()
-        ForexNewsAlarmScheduler.schedule(applicationContext, events, symbols)
-        return if (events.isEmpty()) Result.retry() else Result.success()
-    }
-}
-
-object ForexCalendarBackgroundSync {
-    fun ensureScheduled(context: Context) {
-        val request = PeriodicWorkRequestBuilder<ForexCalendarRefreshWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
-    }
-}
-
-@Composable
-fun CombinedSettingsScreen(onBack: () -> Unit, onIndicatorSettings: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = remember(context) { ForexNewsPreferences.preferences(context) }
-    var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean(PREF_NEWS_NOTIFICATIONS, true)) }
-    var alarmEnabled by remember { mutableStateOf(prefs.getBoolean(PREF_NEWS_ALARM, true)) }
-    var leadMinutes by remember { mutableStateOf(prefs.getString(PREF_NEWS_LEAD_MINUTES, "10") ?: "10") }
-    var selectedSound by remember { mutableStateOf(prefs.getString(PREF_NEWS_SOUND_URI, null)) }
-    val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val uri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-        selectedSound = uri?.toString()
-        prefs.edit().putString(PREF_NEWS_SOUND_URI, selectedSound).apply()
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Text("Settings")
-        }
-        Text("Forex red-news alerts")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = notificationsEnabled, onCheckedChange = {
-                notificationsEnabled = it
-                prefs.edit().putBoolean(PREF_NEWS_NOTIFICATIONS, it).apply()
-            })
-            Text("Enable news notifications")
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = alarmEnabled, onCheckedChange = {
-                alarmEnabled = it
-                prefs.edit().putBoolean(PREF_NEWS_ALARM, it).apply()
-            })
-            Text("Enable alarm sound")
-        }
-        OutlinedTextField(
-            value = leadMinutes,
-            onValueChange = { value ->
-                val digits = value.filter(Char::isDigit).take(3)
-                leadMinutes = digits
-                val valid = digits.toIntOrNull()?.coerceIn(1, 180) ?: 10
-                prefs.edit().putString(PREF_NEWS_LEAD_MINUTES, valid.toString()).apply()
-            },
-            label = { Text("Reminder minutes before event (1–180)") },
-            singleLine = true
+    when (page) {
+        "settings" -> CombinedSettingsScreen(onBack = { goBack() }, onIndicatorSettings = { navigate("indicator") })
+        "indicator" -> SettingsScreen(onBack = { goBack() })
+        "notifications" -> NotificationsScreen(viewModel, onBack = { goBack() }, onOpenChart = { symbol, filter ->
+            chartSymbol = symbol; chartFilter = filter; navigate("chart")
+        })
+        "chart" -> CachedSymbolChartScreen(viewModel, chartSymbol, chartFilter) { goBack() }
+        else -> FixedDashboardScreen(
+            viewModel = viewModel,
+            scale = tableScale,
+            onScaleChange = { tableScale = it },
+            onSettings = { navigate("settings") },
+            onNotifications = { navigate("notifications") },
+            onAddSymbol = { showAddDialog = true },
+            onOpenChart = { symbol, filter -> chartSymbol = symbol; chartFilter = filter; navigate("chart") }
         )
-        Button(onClick = {
-            val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose forex-news alarm sound")
-                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                selectedSound?.let { putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(it)) }
+    }
+    if (showAddDialog) AddSymbolDialog(onDismiss = { showAddDialog = false }, onAdd = { viewModel.addSymbol(it); showAddDialog = false })
+}
+
+// زوم: اندازه محتوا با ضریب زوم تغییر می‌کند تا اسکرول و برش درست کار کنند
+private fun Modifier.zoomed(scale: Float): Modifier = this.layout { measurable, constraints ->
+    val childConstraints = Constraints(
+        minWidth = 0,
+        maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth / scale).roundToInt() else Constraints.Infinity,
+        minHeight = 0,
+        maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight / scale).roundToInt() else Constraints.Infinity
+    )
+    val placeable = measurable.measure(childConstraints)
+    val scaledWidth = (placeable.width * scale).roundToInt()
+    val scaledHeight = (placeable.height * scale).roundToInt()
+    layout(scaledWidth, scaledHeight) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
+}
+
+@Composable
+private fun FixedDashboardScreen(
+    viewModel: TradeViewModel,
+    scale: Float,
+    onScaleChange: (Float) -> Unit,
+    onSettings: () -> Unit,
+    onNotifications: () -> Unit,
+    onAddSymbol: () -> Unit,
+    onOpenChart: (String, String) -> Unit
+) {
+    val symbols by viewModel.groupedSymbols.collectAsState()
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences(EYE_CARE_PREFS, android.content.Context.MODE_PRIVATE) }
+    var eyeCareText by remember { mutableStateOf(preferences.getString(EYE_CARE_TEXT_KEY, DEFAULT_EYE_CARE_TEXT) ?: DEFAULT_EYE_CARE_TEXT) }
+    var newsEvents by remember { mutableStateOf(emptyList<ForexNewsEvent>()) }
+    // زمان و تاریخ آخرین رفرش از SharedPreferences خوانده می‌شود
+    var lastUpdateTime by remember { mutableStateOf(preferences.getString(LAST_REFRESH_TIME_KEY, "--:--") ?: "--:--") }
+    var lastUpdateDate by remember { mutableStateOf(preferences.getString(LAST_REFRESH_DATE_KEY, "--.--.----") ?: "--.--.----") }
+
+    // مقدار فعلی زوم و تابع تغییر آن را داخل پردازش لمسی همیشه به‌روز نگه می‌داریم
+    val latestScale = rememberUpdatedState(scale)
+    val latestOnScaleChange = rememberUpdatedState(onScaleChange)
+
+    LaunchedEffect(symbols.keys.toList()) {
+        while (isActive) {
+            val events = ForexCalendarRepository.fetchThisWeek()
+            val activeSymbols = symbols.keys.map { it.uppercase(Locale.ROOT) }.toSet()
+            newsEvents = events.filter { event -> event.iranDate() == LocalDate.now(IranZone) && activeSymbols.any { it.contains(event.currency) } }
+            ForexNewsAlarmScheduler.schedule(context, events, activeSymbols)
+            delay(30 * 60 * 1000L)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        Column(Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 6.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().defaultMinSize(minHeight = 34.dp).border(1.dp, Color.White).padding(horizontal = 6.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                BasicTextField(
+                    value = eyeCareText,
+                    onValueChange = { eyeCareText = it; preferences.edit().putString(EYE_CARE_TEXT_KEY, it).apply() },
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center),
+                    cursorBrush = SolidColor(Color.White)
+                )
             }
-            ringtonePicker.launch(picker)
-        }) { Text("Choose alarm sound") }
-        TextButton(onClick = onIndicatorSettings) { Text("Indicator settings") }
+            Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.Center) {
+                Text("Trade Assistant", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onNotifications, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Notifications, "Notifications", tint = Color.White) }
+                    IconButton(onClick = onSettings, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Settings, "Settings", tint = Color.White) }
+                }
+            }
+        }
+        // زوم با دو انگشت؛ محتوا بیرون از ناحیه جدول برش داده می‌شود
+        Box(
+            Modifier.fillMaxSize()
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                val zoom = event.calculateZoom()
+                                if (zoom != 1f) {
+                                    latestOnScaleChange.value.invoke((latestScale.value * zoom).coerceIn(0.5f, 2f))
+                                }
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+        ) {
+            // اسکرول افقی: هدر و ردیف‌ها با هم حرکت می‌کنند تا ستون‌ها هم‌تراز بمانند
+            Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxSize().zoomed(scale)) {
+                    // هدر ثابت است و با اسکرول عمودی جابه‌جا نمی‌شود
+                    FixedTableHeader(newsEvents, lastUpdateTime, lastUpdateDate, onRefresh = {
+                        val now = java.util.Date()
+                        lastUpdateTime = java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+                        lastUpdateDate = java.text.SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(now)
+                        preferences.edit()
+                            .putString(LAST_REFRESH_TIME_KEY, lastUpdateTime)
+                            .putString(LAST_REFRESH_DATE_KEY, lastUpdateDate)
+                            .apply()
+                        // دریافت مجدد همه چارت‌های همه نمادها و تایم‌فریم‌ها
+                        viewModel.refreshAllCharts(symbols)
+                    })
+                    // فقط ردیف‌های نمادها زیر هدر اسکرول عمودی دارند
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        symbols.toSortedMap().forEach { (symbol, rows) ->
+                            FixedSymbolRows(symbol, rows, onUpdate = viewModel::updateRow, onDelete = { viewModel.deleteSymbol(symbol) }, onOpenChart = onOpenChart)
+                        }
+                        // ردیف پایین: دکمه + زیر آخرین نماد ستون Symbols (سمت چپ)
+                        Row {
+                            Box(Modifier.width(LeftCellWidth).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF4CAF50)).clickable(onClick = onAddSymbol), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Add, "Add", tint = Color.White)
+                                }
+                            }
+                            GridCell("", LeftCellWidth * 2 + DateCellWidth + GridCellWidth * 8 + MomentumCellWidth, 40.dp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-// خلاصه خبرهای قرمز امروز. خبرها ۵ دقیقه بعد از زمانشان حذف می‌شوند (هر ۱۵ ثانیه بررسی می‌شود)
 @Composable
-fun ForexNewsGridCell(events: List<ForexNewsEvent>, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp) {
-    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(15_000L)
+private fun FixedTableHeader(newsEvents: List<ForexNewsEvent>, lastUpdateTime: String, lastUpdateDate: String, onRefresh: () -> Unit) {
+    val indicatorGroupWidth = GridCellWidth * 3 + MomentumCellWidth
+    // گروه Time + Place + Indicator (زیر آن، ستون Chosen قرار دارد)
+    val alarmsGroupWidth = DateCellWidth + GridCellWidth + indicatorGroupWidth
+    // بخش‌های بالایی از ستون Chosen شروع می‌شوند و بالای Chosen Charts را پر می‌کنند
+    val topSectionWidth = LeftCellWidth + alarmsGroupWidth
+    Row {
+        GridCell("Symbols", LeftCellWidth, HeaderHeight, HeaderGray)
+        DefaultChartsHeaderCell(lastUpdateTime, lastUpdateDate, onRefresh)
+        Column {
+            GridCell("Eye Care", topSectionWidth, 104.dp, HeaderGreen)
+            GridCell("Alarms", topSectionWidth, 52.dp, HeaderLightGreen)
+            GridCell("News", topSectionWidth, 26.dp, HeaderYellow)
+            ForexNewsGridCell(newsEvents, topSectionWidth, 26.dp)
+            Row {
+                GridCell("Chosen\nCharts", LeftCellWidth, 78.dp, HeaderGray)
+                Column {
+                    Row {
+                        GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
+                        GridCell("(Place)", GridCellWidth, 26.dp, HeaderLightGreen)
+                        GridCell("(Indicator)", indicatorGroupWidth, 26.dp, HeaderLightGreen)
+                    }
+                    Row {
+                        GridCell("Next\nCheck", DateCellWidth, 52.dp, HeaderGray)
+                        GridCell("Price", GridCellWidth, 52.dp, HeaderGray)
+                        listOf("RSI", "Stoch", "MACD").forEach { GridCell(it, GridCellWidth, 52.dp, HeaderGray) }
+                        GridCell("Momentum", MomentumCellWidth, 52.dp, HeaderGray)
+                    }
+                }
+            }
+        }
+        Column {
+            GridCell("Regular\nChecks", GridCellWidth, HeaderHeight - 52.dp, HeaderBeige)
+            GridCell("Numbers", GridCellWidth, 52.dp, HeaderBeige)
+        }
+        GridCell("Release?", GridCellWidth, HeaderHeight, HeaderCyan)
+        Column {
+            GridCell("Stare to Monitor\nStick to Chair", GridCellWidth * 2, 104.dp, HeaderRed)
+            GridCell("Over checks\n&\nOver trades", GridCellWidth * 2, 130.dp, HeaderOrange)
+            Row {
+                GridCell("Times", GridCellWidth, 52.dp, Color(0xFFFF8030))
+                GridCell("Numbers", GridCellWidth, 52.dp, Color(0xFFFF8030))
+            }
         }
     }
-    val today = LocalDate.now(IRAN_ZONE)
-    val visible = events.filter { event ->
-        event.iranDate() == today && nowMillis < event.eventTimeMillis + 5 * 60_000L
-    }
-    Box(
-        Modifier.width(width).height(height).background(androidx.compose.ui.graphics.Color.Yellow)
-            .border(1.dp, androidx.compose.ui.graphics.Color.Black).horizontalScroll(rememberScrollState()),
-        contentAlignment = Alignment.CenterStart
+}
+
+// سلول Default Charts: عنوان، دکمه رفرش (دریافت همه چارت‌ها)، ساعت و تاریخ آخرین رفرش
+@Composable
+private fun DefaultChartsHeaderCell(lastUpdateTime: String, lastUpdateDate: String, onRefresh: () -> Unit) {
+    Column(
+        Modifier.width(LeftCellWidth).height(HeaderHeight).background(HeaderGray).border(1.dp, GridBorder).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly
     ) {
-        Row(Modifier.padding(horizontal = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            visible.forEach { Text(it.displayText(), maxLines = 1, softWrap = false) }
+        Text("Default\nCharts", fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        IconButton(onClick = onRefresh, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.Refresh, "Refresh", tint = Color.Blue, modifier = Modifier.size(20.dp))
         }
+        Text(lastUpdateTime, fontSize = 8.sp, color = Color.Red, textAlign = TextAlign.Center)
+        Text(lastUpdateDate, fontSize = 8.sp, color = Color.Red, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-fun CachedSymbolChartScreen(viewModel: TradeViewModel, symbol: String, filterType: String, onBack: () -> Unit) {
-    val grouped by viewModel.groupedSymbols.collectAsState()
-    val chartCache by viewModel.chartCache.collectAsState()
-    val rows = grouped[symbol].orEmpty()
-    val timeframes = remember(rows, filterType) {
-        when (filterType) {
-            "Df" -> rows.map { it.timeframe }
-            "Ch" -> rows.filter { it.isChosen }.map { it.timeframe }
-            else -> rows.map { it.timeframe }.filter { it.equals(filterType, true) }.ifEmpty { listOf(filterType) }
-        }.distinct()
-    }
-    var isLoading by remember(symbol, filterType) { mutableStateOf(true) }
-    androidx.compose.runtime.LaunchedEffect(symbol, timeframes) {
-        isLoading = true
-        timeframes.forEach { viewModel.loadChart(symbol, it) }
-        isLoading = false
-    }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-            Text("$symbol Charts")
+private fun FixedSymbolRows(symbol: String, rows: List<ChartRowEntity>, onUpdate: (ChartRowEntity) -> Unit, onDelete: () -> Unit, onOpenChart: (String, String) -> Unit) {
+    if (rows.isEmpty()) return
+    var firstCheckRow by remember { mutableStateOf<ChartRowEntity?>(null) }
+    val blockHeight = 40.dp * rows.size
+    Row {
+        Box(Modifier.width(LeftCellWidth).height(blockHeight).border(1.dp, GridBorder)) {
+            // نام نماد بالای سلول
+            Text(
+                symbol,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+            )
+            // Df و Ch وسط سلول
+            Row(
+                Modifier.align(Alignment.Center),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Df", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Df") })
+                Text("Ch", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Ch") })
+            }
+            // سطل آشغال پایین سلول
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(20.dp).clip(CircleShape).background(Color.Red).clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.Delete, "Delete", tint = Color.White) }
         }
-        Divider()
-        if (isLoading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
-        else if (timeframes.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No timeframes available.") }
-        else LazyColumn(Modifier.fillMaxSize().padding(8.dp)) {
-            items(timeframes.size) { index ->
-                val timeframe = timeframes[index]
-                val candles = chartCache["$symbol|${timeframe.lowercase(Locale.ROOT)}"].orEmpty()
-                Text(timeframe, modifier = Modifier.padding(vertical = 8.dp))
-                if (candles.isEmpty()) Text("No chart data available")
-                else androidx.compose.ui.viewinterop.AndroidView(
-                    factory = { ctx -> com.github.mikephil.charting.charts.CandleStickChart(ctx).apply {
-                        description.isEnabled = false
-                        setDrawGridBackground(false)
-                        xAxis.position = com.github.mikephil.charting.components.XAxis.XAxisPosition.BOTTOM
-                        axisRight.isEnabled = false
-                    } },
-                    update = { chart ->
-                        val entries = candles.mapIndexed { i, candle ->
-                            com.github.mikephil.charting.data.CandleEntry(i.toFloat(), candle.high.toFloat(), candle.low.toFloat(), candle.open.toFloat(), candle.close.toFloat())
-                        }
-                        val set = com.github.mikephil.charting.data.CandleDataSet(entries, "$symbol $timeframe").apply {
-                            color = android.graphics.Color.DKGRAY
-                            shadowColor = android.graphics.Color.GRAY
-                            increasingColor = android.graphics.Color.GREEN
-                            decreasingColor = android.graphics.Color.RED
-                            neutralColor = android.graphics.Color.BLUE
-                            setDrawValues(false)
-                        }
-                        chart.data = com.github.mikephil.charting.data.CandleData(set)
-                        chart.invalidate()
-                    },
-                    modifier = Modifier.fillMaxWidth().height(250.dp)
+        Column {
+            rows.forEach { row ->
+                GridCell(
+                    row.timeframe, LeftCellWidth, 40.dp, textSize = 10,
+                    onClick = { onOpenChart(symbol, row.timeframe) },
+                    onLongClick = { firstCheckRow = row }
                 )
             }
         }
+        Column { rows.forEach { row -> GridCheckbox(row.isChosen) { onUpdate(row.copy(isChosen = it)) } } }
+        Column { rows.forEach { row -> GridDate(row.nextCheckDate, row.nextCheckTime, DateCellWidth) { d, t -> onUpdate(row.copy(nextCheckDate = d, nextCheckTime = t)) } } }
+        Column { rows.forEach { row -> GridTextField(row.alarmPrice, GridCellWidth) { onUpdate(row.copy(alarmPrice = it)) } } }
+        Column { rows.forEach { row -> GridTextField(row.alarmRsi, GridCellWidth) { onUpdate(row.copy(alarmRsi = it)) } } }
+        Column { rows.forEach { row -> GridTextField(row.alarmStoch, GridCellWidth) { onUpdate(row.copy(alarmStoch = it)) } } }
+        Column { rows.forEach { row -> GridTextField(row.alarmMacd, GridCellWidth) { onUpdate(row.copy(alarmMacd = it)) } } }
+        Column { rows.forEach { row -> GridTextField(row.alarmMom, MomentumCellWidth) { onUpdate(row.copy(alarmMom = it)) } } }
+        Column { rows.forEach { row -> GridTextField(row.numbers, GridCellWidth) { onUpdate(row.copy(numbers = it)) } } }
+        Column { rows.forEach { GridCell("", GridCellWidth, 40.dp) } }
+        Column { rows.forEach { row -> GridDate(row.timesDate, row.timesTime, GridCellWidth) { d, t -> onUpdate(row.copy(timesDate = d, timesTime = t)) } } }
+        Column { rows.forEach { row -> GridTextField(row.periods, GridCellWidth) { onUpdate(row.copy(periods = it)) } } }
+    }
+    firstCheckRow?.let { row ->
+        FirstCheckDialog(row, onDismiss = { firstCheckRow = null }, onSave = { d, t -> onUpdate(row.copy(firstCheckDate = d, firstCheckTime = t)); firstCheckRow = null })
+    }
+}
+
+@Composable
+private fun FirstCheckDialog(row: ChartRowEntity, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var date by remember(row.id) { mutableStateOf(row.firstCheckDate) }
+    var time by remember(row.id) { mutableStateOf(row.firstCheckTime) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("First Check — ${row.symbol} ${row.timeframe}") },
+        text = { Column { OutlinedTextField(date, { date = it }, label = { Text("Date") }); OutlinedTextField(time, { time = it }, label = { Text("Time") }) } },
+        confirmButton = { TextButton(onClick = { onSave(date, time) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun GridCell(text: String, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, color: Color = Color.White, textSize: Int = 12, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
+    var modifier = Modifier.width(width).height(height).background(color).border(1.dp, GridBorder)
+    if (onClick != null || onLongClick != null) modifier = modifier.pointerInput(onClick, onLongClick) {
+        detectTapGestures(onTap = { onClick?.invoke() }, onLongPress = { onLongClick?.invoke() })
+    }
+    Box(modifier.padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+        Text(text, fontSize = textSize.sp, textAlign = TextAlign.Center, softWrap = true)
+    }
+}
+
+@Composable
+private fun GridCheckbox(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Box(Modifier.width(LeftCellWidth).height(40.dp).border(1.dp, GridBorder).clickable { onChange(!checked) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(18.dp).border(1.dp, Color.Gray).background(if (checked) Color(0xFF2196F3) else Color.Transparent), contentAlignment = Alignment.Center) { if (checked) Text("✓", color = Color.White) }
+    }
+}
+
+@Composable
+private fun GridTextField(value: String, width: androidx.compose.ui.unit.Dp, onChange: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    Box(Modifier.width(width).height(40.dp).border(1.dp, GridBorder), contentAlignment = Alignment.Center) {
+        BasicTextField(text, { text = it; onChange(it) }, textStyle = TextStyle(fontSize = 10.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(2.dp))
+    }
+}
+
+@Composable
+private fun GridDate(date: String, time: String, width: androidx.compose.ui.unit.Dp, onChange: (String, String) -> Unit) {
+    var dateValue by remember(date) { mutableStateOf(date) }
+    var timeValue by remember(time) { mutableStateOf(time) }
+    Column(Modifier.width(width).height(40.dp).border(1.dp, GridBorder), verticalArrangement = Arrangement.Center) {
+        BasicTextField(timeValue, { timeValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
+        Divider(color = GridBorder, thickness = 0.5.dp)
+        BasicTextField(dateValue, { dateValue = it; onChange(dateValue, timeValue) }, textStyle = TextStyle(fontSize = 8.sp, textAlign = TextAlign.Center, color = Color.Black), modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp))
     }
 }
