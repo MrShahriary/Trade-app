@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,18 +28,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +52,7 @@ import kotlinx.coroutines.isActive
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class FixedDashboardActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,10 +95,21 @@ private const val LAST_REFRESH_DATE_KEY = "last_refresh_date"
 
 @Composable
 private fun FixedDashboardRoot(viewModel: TradeViewModel) {
-    var page by remember { mutableStateOf("table") }
+    // پشته ناوبری: هر صفحه باز شده در این لیست قرار می‌گیرد و دکمه برگشت به صفحه قبلی برمی‌گردد
+    val backStack = remember { mutableStateListOf("table") }
+    val page = backStack.last()
     var showAddDialog by remember { mutableStateOf(false) }
     var chartSymbol by remember { mutableStateOf("") }
     var chartFilter by remember { mutableStateOf("Df") }
+    var tableScale by remember { mutableStateOf(1f) }
+
+    fun navigate(target: String) { backStack.add(target) }
+    fun goBack() { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+
+    // دکمه برگشت موبایل: اول پنجره افزودن نماد را می‌بندد، بعد به صفحه قبلی می‌رود
+    BackHandler(enabled = showAddDialog || backStack.size > 1) {
+        if (showAddDialog) showAddDialog = false else goBack()
+    }
 
     // درخواست اجازه نوتیفیکیشن (اندروید ۱۳ به بالا). بدون این اجازه، نوتیفیکیشن خبرها نمایش داده نمی‌شود
     val context = LocalContext.current
@@ -108,25 +123,50 @@ private fun FixedDashboardRoot(viewModel: TradeViewModel) {
     }
 
     when (page) {
-        "settings" -> CombinedSettingsScreen { page = "table" }
-        "notifications" -> NotificationsScreen(viewModel, onBack = { page = "table" }, onOpenChart = { symbol, filter ->
-            chartSymbol = symbol; chartFilter = filter; page = "chart"
+        "settings" -> CombinedSettingsScreen(onBack = { goBack() }, onIndicatorSettings = { navigate("indicator") })
+        "indicator" -> SettingsScreen(onBack = { goBack() })
+        "notifications" -> NotificationsScreen(viewModel, onBack = { goBack() }, onOpenChart = { symbol, filter ->
+            chartSymbol = symbol; chartFilter = filter; navigate("chart")
         })
-        "chart" -> CachedSymbolChartScreen(viewModel, chartSymbol, chartFilter) { page = "table" }
+        "chart" -> CachedSymbolChartScreen(viewModel, chartSymbol, chartFilter) { goBack() }
         else -> FixedDashboardScreen(
             viewModel = viewModel,
-            onSettings = { page = "settings" },
-            onNotifications = { page = "notifications" },
+            scale = tableScale,
+            onScaleChange = { tableScale = it },
+            onSettings = { navigate("settings") },
+            onNotifications = { navigate("notifications") },
             onAddSymbol = { showAddDialog = true },
-            onOpenChart = { symbol, filter -> chartSymbol = symbol; chartFilter = filter; page = "chart" }
+            onOpenChart = { symbol, filter -> chartSymbol = symbol; chartFilter = filter; navigate("chart") }
         )
     }
     if (showAddDialog) AddSymbolDialog(onDismiss = { showAddDialog = false }, onAdd = { viewModel.addSymbol(it); showAddDialog = false })
 }
 
+// زوم: اندازه محتوا با ضریب زوم تغییر می‌کند تا اسکرول و برش درست کار کنند
+private fun Modifier.zoomed(scale: Float): Modifier = this.layout { measurable, constraints ->
+    val childConstraints = Constraints(
+        minWidth = 0,
+        maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth / scale).roundToInt() else Constraints.Infinity,
+        minHeight = 0,
+        maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight / scale).roundToInt() else Constraints.Infinity
+    )
+    val placeable = measurable.measure(childConstraints)
+    val scaledWidth = (placeable.width * scale).roundToInt()
+    val scaledHeight = (placeable.height * scale).roundToInt()
+    layout(scaledWidth, scaledHeight) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
+}
+
 @Composable
 private fun FixedDashboardScreen(
     viewModel: TradeViewModel,
+    scale: Float,
+    onScaleChange: (Float) -> Unit,
     onSettings: () -> Unit,
     onNotifications: () -> Unit,
     onAddSymbol: () -> Unit,
@@ -137,10 +177,13 @@ private fun FixedDashboardScreen(
     val preferences = remember(context) { context.getSharedPreferences(EYE_CARE_PREFS, android.content.Context.MODE_PRIVATE) }
     var eyeCareText by remember { mutableStateOf(preferences.getString(EYE_CARE_TEXT_KEY, DEFAULT_EYE_CARE_TEXT) ?: DEFAULT_EYE_CARE_TEXT) }
     var newsEvents by remember { mutableStateOf(emptyList<ForexNewsEvent>()) }
-    var scale by remember { mutableStateOf(1f) }
-    // زمان و تاریخ آخرین رفرش از SharedPreferences خوانده می‌شود، تا با رفتن به صفحه چارت پاک نشود
+    // زمان و تاریخ آخرین رفرش از SharedPreferences خوانده می‌شود
     var lastUpdateTime by remember { mutableStateOf(preferences.getString(LAST_REFRESH_TIME_KEY, "--:--") ?: "--:--") }
     var lastUpdateDate by remember { mutableStateOf(preferences.getString(LAST_REFRESH_DATE_KEY, "--.--.----") ?: "--.--.----") }
+
+    // مقدار فعلی زوم و تابع تغییر آن را داخل پردازش لمسی همیشه به‌روز نگه می‌داریم
+    val latestScale = rememberUpdatedState(scale)
+    val latestOnScaleChange = rememberUpdatedState(onScaleChange)
 
     LaunchedEffect(symbols.keys.toList()) {
         while (isActive) {
@@ -171,9 +214,10 @@ private fun FixedDashboardScreen(
                 }
             }
         }
-        // زوم فقط با دو انگشت انجام می‌شود و از گوشه بالا-چپ حساب می‌شود
+        // زوم با دو انگشت؛ محتوا بیرون از ناحیه جدول برش داده می‌شود
         Box(
             Modifier.fillMaxSize()
+                .clipToBounds()
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -181,17 +225,18 @@ private fun FixedDashboardScreen(
                             val event = awaitPointerEvent()
                             if (event.changes.count { it.pressed } >= 2) {
                                 val zoom = event.calculateZoom()
-                                if (zoom != 1f) scale = (scale * zoom).coerceIn(0.5f, 2f)
+                                if (zoom != 1f) {
+                                    latestOnScaleChange.value.invoke((latestScale.value * zoom).coerceIn(0.5f, 2f))
+                                }
                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
                     }
                 }
-                .graphicsLayer(scaleX = scale, scaleY = scale, transformOrigin = TransformOrigin(0f, 0f))
         ) {
             // اسکرول افقی: هدر و ردیف‌ها با هم حرکت می‌کنند تا ستون‌ها هم‌تراز بمانند
             Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
-                Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().zoomed(scale)) {
                     // هدر ثابت است و با اسکرول عمودی جابه‌جا نمی‌شود
                     FixedTableHeader(newsEvents, lastUpdateTime, lastUpdateDate, onRefresh = {
                         val now = java.util.Date()
@@ -297,20 +342,27 @@ private fun FixedSymbolRows(symbol: String, rows: List<ChartRowEntity>, onUpdate
     val blockHeight = 40.dp * rows.size
     Row {
         Box(Modifier.width(LeftCellWidth).height(blockHeight).border(1.dp, GridBorder)) {
-            // وزن فاصله‌ها: بالا ۱ | نام تا Df/Ch ۱ | Df/Ch تا سطل آشغال ۹ | پایین ۱
-            // فاصله بین Df/Ch و سطل آشغال دقیقاً ۳ برابر فاصله قبلی (که بین ۴ فاصله مساوی بود) است
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.weight(1f))
-                Text(symbol, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Df", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Df") })
-                    Text("Ch", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Ch") })
-                }
-                Spacer(Modifier.weight(9f))
-                Box(Modifier.size(20.dp).clip(CircleShape).background(Color.Red).clickable(onClick = onDelete), contentAlignment = Alignment.Center) { Icon(Icons.Default.Delete, "Delete", tint = Color.White) }
-                Spacer(Modifier.weight(1f))
+            // نام نماد بالای سلول
+            Text(
+                symbol,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+            )
+            // Df و Ch وسط سلول
+            Row(
+                Modifier.align(Alignment.Center),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Df", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Df") })
+                Text("Ch", color = Color.Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onOpenChart(symbol, "Ch") })
             }
+            // سطل آشغال پایین سلول
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(20.dp).clip(CircleShape).background(Color.Red).clickable(onClick = onDelete),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.Delete, "Delete", tint = Color.White) }
         }
         Column {
             rows.forEach { row ->
