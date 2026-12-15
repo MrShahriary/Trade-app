@@ -335,18 +335,36 @@ private fun DecimalField(label: String, value: String, onValue: (String) -> Unit
 @Composable
 private fun ColorField(label: String, value: String, onValue: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { t ->
-            text = t
-            if (isValidColor(t)) onValue(t)
-        },
-        label = { Text("$label (#RRGGBB)") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth()
-    )
+    var showPicker by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { t ->
+                text = t
+                if (isValidColor(t)) onValue(t)
+            },
+            label = { Text("$label (#RRGGBB)") },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+        Box(
+            Modifier.padding(start = 8.dp).size(36.dp)
+                .background(Color(colorOr(value, 0xFF000000.toInt())))
+                .clickable { showPicker = true }
+        )
+    }
+    if (showPicker) {
+        ColorPickerDialog(
+            initialHex = value,
+            onDismiss = { showPicker = false },
+            onConfirm = { hex ->
+                text = hex
+                onValue(hex)
+                showPicker = false
+            }
+        )
+    }
 }
-
 @Composable
 private fun <T> ChoicePicker(
     label: String,
