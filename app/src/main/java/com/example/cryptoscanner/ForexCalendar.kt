@@ -155,29 +155,6 @@ object ForexCalendarRepository {
         }
         return result.distinctBy { it.id }
     }
-
-    private fun parseEventTime(dateText: String, timeText: String): Instant? {
-        val date = dateText.trim()
-        val time = timeText.trim()
-        if (date.isBlank() || time.isBlank() || time.contains("all day", true) || time.contains("tentative", true)) return null
-        runCatching { return Instant.parse(date) }
-        runCatching { return java.time.OffsetDateTime.parse(date).toInstant() }
-        val dateFormats = listOf(
-            DateTimeFormatter.ISO_LOCAL_DATE,
-            DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.US),
-            DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US),
-            DateTimeFormatter.ofPattern("EEE MMM d, yyyy", Locale.US)
-        )
-        val localDate = dateFormats.firstNotNullOfOrNull { formatter -> runCatching { LocalDate.parse(date, formatter) }.getOrNull() } ?: return null
-        val timeFormats = listOf(
-            DateTimeFormatter.ofPattern("H:mm", Locale.US),
-            DateTimeFormatter.ofPattern("HH:mm", Locale.US),
-            DateTimeFormatter.ofPattern("h:mm a", Locale.US),
-            DateTimeFormatter.ofPattern("h:mm a", Locale.UK)
-        )
-        val localTime = timeFormats.firstNotNullOfOrNull { formatter -> runCatching { LocalTime.parse(time.uppercase(Locale.US), formatter) }.getOrNull() } ?: return null
-        return LocalDateTime.of(localDate, localTime).toInstant(ZoneOffset.UTC)
-    }
 }
 
 object ForexNewsPreferences {
