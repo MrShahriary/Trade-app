@@ -189,11 +189,9 @@ private fun FixedDashboardScreen(
         while (isActive) {
             val events = ForexCalendarRepository.fetchThisWeek()
             // فقط نمادهایی که حداقل یک ردیف Default Charts فعال دارند در ارتباط خبرها لحاظ می‌شوند.
-            val activeSymbols = symbols
-                .filterValues { rows -> rows.any { it.isDefault } }
-                .keys
-                .map { it.uppercase(Locale.ROOT) }
-                .toSet()
+            val activeSymbols = symbols.keys
+    .map { it.uppercase(Locale.ROOT) }
+    .toSet()
             newsEvents = events
                 .filter { event ->
                     event.iranDate() == LocalDate.now(IranZone) &&
