@@ -3,7 +3,9 @@ package com.example.cryptoscanner
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -342,9 +344,10 @@ private fun DrawScope.drawChartBlock(
         drawLabel(titles[p], lay.plotLeft + 4f, lay.tops[p] + labelPaint.textSize + 2f, labelPaint)
     }
 
-    // برچسب‌های محور قیمت و اندیکاتور (سمت راست)
+    // سه برچسب میانی در هر پنل؛ برچسب‌های لبه‌ای حذف شده‌اند تا
+    // اعداد دو پنل مجاور روی خط جداکننده با هم تداخل نکنند.
     for (p in 0 until 5) {
-        for (k in 0..4) {
+        for (k in 1..3) {
             val v = mins[p] + (maxs[p] - mins[p]) * k / 4.0
             val y = yOf(p, v)
             drawLabel(fmtVal(v, decs[p]), lay.plotRight + 4f, y + labelPaint.textSize / 3f, labelPaint)
@@ -483,17 +486,64 @@ private fun ChartCanvas(data: ChartData, s: ChartSettings, n: Int) {
         Modifier.fillMaxWidth().height(totalDp.dp)
             .onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(n) {
-                // دو انگشت: زوم؛ یک انگشت: جابه‌جایی افقی
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val l = latestLay ?: return@detectTransformGestures
-                    if (zoom != 1f) {
-                        val newCount = (count / zoom).roundToInt().coerceIn(min(MIN_BARS, n), n)
-                        val center = start + count / 2f
-                        count = newCount
-                        start = clampStart(center - newCount / 2f, newCount, n)
-                    }
-                    if (pan.x != 0f) {
-                        start = clampStart(start - pan.x / l.step(count), count, n)
+                // یک انگشت افقی: جابه‌جایی نمودار؛ حرکت عمودی به LazyColumn واگذار می‌شود.
+                // دو انگشت: زوم حفظ می‌شود.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var lastX = down.position.x
+                    var totalX = 0f
+                    var totalY = 0f
+                    var horizontalDrag = false
+                    var multiTouch = false
+                    var previousCentroidX = 0f
+                    var previousSpan = 0f
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+
+                        if (pressed.size >= 2) {
+                            val x1 = pressed[0].position.x
+                            val y1 = pressed[0].position.y
+                            val x2 = pressed[1].position.x
+                            val y2 = pressed[1].position.y
+                            val centroidX = (x1 + x2) / 2f
+                            val span = kotlin.math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
+                            if (multiTouch && previousSpan > 0f && span > 0f) {
+                                val l = latestLay
+                                if (l != null) {
+                                    val zoom = span / previousSpan
+                                    val newCount = (count / zoom).roundToInt().coerceIn(min(MIN_BARS, n), n)
+                                    val center = start + count / 2f
+                                    count = newCount
+                                    start = clampStart(center - newCount / 2f, newCount, n)
+                                    val panX = centroidX - previousCentroidX
+                                    if (panX != 0f) start = clampStart(start - panX / l.step(count), count, n)
+                                }
+                            }
+                            multiTouch = true
+                            previousCentroidX = centroidX
+                            previousSpan = span
+                            event.changes.forEach { it.consume() }
+                        } else if (!multiTouch) {
+                            val change = pressed.first()
+                            val dx = change.position.x - lastX
+                            totalX += dx
+                            totalY += change.position.y - (down.position.y + totalY)
+                            if (!horizontalDrag && (kotlin.math.abs(totalX) > viewConfiguration.touchSlop || kotlin.math.abs(totalY) > viewConfiguration.touchSlop)) {
+                                horizontalDrag = kotlin.math.abs(totalX) > kotlin.math.abs(totalY)
+                            }
+                            if (horizontalDrag) {
+                                val l = latestLay
+                                if (l != null && dx != 0f) start = clampStart(start - dx / l.step(count), count, n)
+                                change.consume()
+                            } else if (kotlin.math.abs(totalY) > viewConfiguration.touchSlop) {
+                                // حرکت عمودی را مصرف نمی‌کنیم تا صفحهٔ نمودارها اسکرول شود.
+                                break
+                            }
+                            lastX = change.position.x
+                        }
                     }
                 }
             }
