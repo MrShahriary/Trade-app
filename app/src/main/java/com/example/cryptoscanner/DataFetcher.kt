@@ -9,12 +9,12 @@ import org.json.JSONObject
 object DataFetcher {
     private val client = OkHttpClient()
 
-    suspend fun fetchCandles(symbol: String, timeframe: String, limit: Int = 100): List<Candle> =
+    suspend fun fetchCandles(symbol: String, timeframe: String, limit: Int = 1000): List<Candle> =
         withContext(Dispatchers.IO) {
             if (symbol.contains("USDT")) {
                 fetchKuCoin(symbol, timeframe, limit)
             } else {
-                fetchYahoo(symbol, timeframe)
+                fetchYahoo(symbol, timeframe, limit)
             }
         }
 
@@ -56,7 +56,7 @@ object DataFetcher {
         }
     }
 
-    private fun fetchYahoo(symbol: String, timeframe: String): List<Candle> {
+    private fun fetchYahoo(symbol: String, timeframe: String, limit: Int): List<Candle> {
         val ySymbol = if (symbol.length == 6) "${symbol}=X" else symbol
         val interval = when (timeframe) {
             "1m" -> "1m"
@@ -100,7 +100,7 @@ object DataFetcher {
                     )
                 )
             }
-            candles.takeLast(100)
+            candles.takeLast(limit.coerceIn(1, 1000))
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
