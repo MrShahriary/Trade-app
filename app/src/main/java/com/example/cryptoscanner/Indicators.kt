@@ -95,6 +95,22 @@ object Indicators {
 
     data class MacdResult(val macd: List<Double?>, val signal: List<Double?>, val hist: List<Double?>)
 
+    /**
+     * MACD-specific gap handling:
+     * - Keep the normal warm-up period (fast/slow/signal lengths are unchanged).
+     * - If a source value is missing or non-finite after data has started,
+     *   carry the last valid value forward instead of resetting the EMA/SMA.
+     * This prevents an isolated bad candle from creating a visible hole in all
+     * three MACD plots.
+     */
+    private fun forwardFillFinite(values: List<Double?>): List<Double?> {
+        var last: Double? = null
+        return values.map { value ->
+            if (value != null && value.isFinite()) last = value
+            last
+        }
+    }
+
     fun macd(
         candles: List<Candle>,
         fast: Int,
@@ -105,19 +121,31 @@ object Indicators {
         signalMa: MaType
     ): MacdResult {
         val n = candles.size
-        val src: List<Double?> = series(candles, source)
+        if (n == 0 || fast < 1 || slow < 1 || signalLength < 1) {
+            val empty = List<Double?>(n) { null }
+            return MacdResult(empty, empty, empty)
+        }
+
+        // Price source is non-null in the model, but may contain a non-finite
+        // value if a provider returns a malformed candle.
+        val src = forwardFillFinite(series(candles, source).map { it })
         val maFast = movingAverage(src, fast, oscMa)
         val maSlow = movingAverage(src, slow, oscMa)
-        val macdLine = List<Double?>(n) { i ->
+
+        val rawMacd = List<Double?>(n) { i ->
             val a = maFast[i]
             val b = maSlow[i]
-            if (a != null && b != null) a - b else null
+            if (a != null && b != null && a.isFinite() && b.isFinite()) a - b else null
         }
-        val signal = movingAverage(macdLine, signalLength, signalMa)
+        val macdLine = forwardFillFinite(rawMacd)
+        val signalInput = forwardFillFinite(macdLine)
+        val rawSignal = movingAverage(signalInput, signalLength, signalMa)
+        val signal = forwardFillFinite(rawSignal)
+
         val hist = List<Double?>(n) { i ->
             val m = macdLine[i]
             val s = signal[i]
-            if (m != null && s != null) m - s else null
+            if (m != null && s != null && m.isFinite() && s.isFinite()) m - s else null
         }
         return MacdResult(macdLine, signal, hist)
     }
