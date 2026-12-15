@@ -155,6 +155,24 @@ object ForexCalendarRepository {
         }
         return result.distinctBy { it.id }
     }
+
+    private fun parseEventTime(dateText: String, timeText: String): Instant? {
+        val date = dateText.trim()
+        val time = timeText.trim().uppercase(Locale.US)
+        if (date.isBlank() || time.isBlank() || time.contains("ALL DAY") || time.contains("TENTATIVE") || time.contains("TBD")) return null
+        runCatching { return Instant.parse(date) }
+        runCatching { return java.time.OffsetDateTime.parse(date).toInstant() }
+        val localDate = listOf("MM-dd-yyyy", "yyyy-MM-dd", "yyyy.MM.dd", "MMM d, yyyy", "EEE MMM d, yyyy")
+            .firstNotNullOfOrNull { pattern ->
+                runCatching { LocalDate.parse(date, DateTimeFormatter.ofPattern(pattern, Locale.US)) }.getOrNull()
+            } ?: return null
+        val localTime = listOf("h:mma", "h:mm a", "HH:mm", "H:mm")
+            .firstNotNullOfOrNull { pattern ->
+                runCatching { LocalTime.parse(time, DateTimeFormatter.ofPattern(pattern, Locale.US)) }.getOrNull()
+            } ?: return null
+        // ساعت‌های فید بر اساس وقت نیویورک است
+        return LocalDateTime.of(localDate, localTime).atZone(ZoneId.of("America/New_York")).toInstant()
+    }
 }
 
 object ForexNewsPreferences {
