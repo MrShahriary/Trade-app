@@ -18,7 +18,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 // تعداد کندل‌هایی که برای هر چارت دریافت و ذخیره می‌شود
-private const val CHART_CANDLE_LIMIT = 300
+private const val CHART_CANDLE_LIMIT = 1000
 
 class TradeViewModel(
     private val chartDao: ChartRowDao,
