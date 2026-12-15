@@ -16,6 +16,9 @@ import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
+// تعداد کندل‌هایی که برای هر چارت دریافت می‌شود (برای محاسبه اندیکاتورها و ATR کافی است)
+private const val CHART_CANDLE_LIMIT = 300
+
 class TradeViewModel(
     private val chartDao: ChartRowDao,
     private val notifDao: NotificationDao,
@@ -55,7 +58,7 @@ class TradeViewModel(
                 symbols.flatMap { (symbol, rows) -> rows.map { row ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
-                            val data = DataFetcher.fetchCandles(symbol, row.timeframe.lowercase(Locale.ROOT))
+                            val data = DataFetcher.fetchCandles(symbol, row.timeframe.lowercase(Locale.ROOT), CHART_CANDLE_LIMIT)
                             if (data.isNotEmpty()) {
                                 _chartCache.update { it + (chartKey(symbol, row.timeframe) to data) }
                             }
@@ -77,7 +80,7 @@ class TradeViewModel(
             return emptyList()
         }
         return try {
-            val data = DataFetcher.fetchCandles(symbol, timeframe.lowercase(Locale.ROOT))
+            val data = DataFetcher.fetchCandles(symbol, timeframe.lowercase(Locale.ROOT), CHART_CANDLE_LIMIT)
             _chartCache.update { it + (key to data) }
             data
         } finally {
