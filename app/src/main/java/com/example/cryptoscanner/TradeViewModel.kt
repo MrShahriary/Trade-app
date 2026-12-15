@@ -12,11 +12,12 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
-// تعداد کندل‌هایی که برای هر چارت دریافت می‌شود (برای محاسبه اندیکاتورها و ATR کافی است)
+// تعداد کندل‌هایی که برای هر چارت دریافت و ذخیره می‌شود
 private const val CHART_CANDLE_LIMIT = 300
 
 class TradeViewModel(
@@ -31,25 +32,12 @@ class TradeViewModel(
 
     private val _chartCache = MutableStateFlow<Map<String, List<Candle>>>(emptyMap())
     val chartCache: StateFlow<Map<String, List<Candle>>> = _chartCache.asStateFlow()
-    private val chartsInFlight = ConcurrentHashMap.newKeySet<String>()
 
     private fun chartKey(symbol: String, timeframe: String) = "$symbol|${timeframe.lowercase(Locale.ROOT)}"
 
-    /** Warm every timeframe present in the Default Charts column when the dashboard opens/changes. */
-    fun preloadDefaultCharts(symbols: Map<String, List<ChartRowEntity>>) {
-        viewModelScope.launch {
-            val semaphore = Semaphore(permits = 3)
-            coroutineScope {
-                symbols.flatMap { (symbol, rows) -> rows.map { row ->
-                    async(Dispatchers.IO) { semaphore.withPermit { loadChart(symbol, row.timeframe) } }
-                } }.awaitAll()
-            }
-        }
-    }
-
     /**
-     * Downloads every chart of every symbol and timeframe again (ignores the cache).
-     * If a download fails, the previously cached data for that chart is kept.
+     * Downloads every chart of every symbol and timeframe, then saves them on the device.
+     * If a download fails, the previously saved data for that chart is kept.
      */
     fun refreshAllCharts(symbols: Map<String, List<ChartRowEntity>>) {
         viewModelScope.launch {
@@ -58,9 +46,11 @@ class TradeViewModel(
                 symbols.flatMap { (symbol, rows) -> rows.map { row ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
+                            val key = chartKey(symbol, row.timeframe)
                             val data = DataFetcher.fetchCandles(symbol, row.timeframe.lowercase(Locale.ROOT), CHART_CANDLE_LIMIT)
                             if (data.isNotEmpty()) {
-                                _chartCache.update { it + (chartKey(symbol, row.timeframe) to data) }
+                                ChartStore.save(context, key, data)
+                                _chartCache.update { it + (key to data) }
                             }
                         }
                     }
@@ -69,23 +59,13 @@ class TradeViewModel(
         }
     }
 
+    /** Reads a chart from memory or from the device storage. It never downloads. */
     suspend fun loadChart(symbol: String, timeframe: String): List<Candle> {
         val key = chartKey(symbol, timeframe)
         _chartCache.value[key]?.let { return it }
-        if (!chartsInFlight.add(key)) {
-            repeat(40) {
-                kotlinx.coroutines.delay(250)
-                _chartCache.value[key]?.let { return it }
-            }
-            return emptyList()
-        }
-        return try {
-            val data = DataFetcher.fetchCandles(symbol, timeframe.lowercase(Locale.ROOT), CHART_CANDLE_LIMIT)
-            _chartCache.update { it + (key to data) }
-            data
-        } finally {
-            chartsInFlight.remove(key)
-        }
+        val saved = withContext(Dispatchers.IO) { ChartStore.load(context, key) }
+        if (saved.isNotEmpty()) _chartCache.update { it + (key to saved) }
+        return saved
     }
 
     fun checkAndInsertDefaults(updateFirstCheck: Boolean) {
