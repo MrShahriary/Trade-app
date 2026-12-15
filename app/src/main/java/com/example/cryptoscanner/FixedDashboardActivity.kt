@@ -124,7 +124,7 @@ private fun FixedDashboardRoot(viewModel: TradeViewModel) {
 
     when (page) {
         "settings" -> CombinedSettingsScreen(onBack = { goBack() }, onIndicatorSettings = { navigate("indicator") })
-        "indicator" -> SettingsScreen(onBack = { goBack() })
+        "indicator" -> ChartSettingsScreen(onBack = { goBack() })
         "notifications" -> NotificationsScreen(viewModel, onBack = { goBack() }, onOpenChart = { symbol, filter ->
             chartSymbol = symbol; chartFilter = filter; navigate("chart")
         })
