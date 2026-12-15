@@ -438,7 +438,7 @@ private fun OscillatorView(
             levels.forEach { level ->
                 val limit = LimitLine(level.toFloat()).apply {
                     lineColor = LEVEL_COLOR
-                    lineWidth = 1f
+                    this.lineWidth = 1f
                     enableDashedLine(8f, 6f, 0f)
                 }
                 chart.axisLeft.addLimitLine(limit)
