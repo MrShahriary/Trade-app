@@ -59,14 +59,49 @@ class TradeViewModel(
         }
     }
 
-    /** Reads a chart from memory or from the device storage. It never downloads. */
-    suspend fun loadChart(symbol: String, timeframe: String): List<Candle> {
-        val key = chartKey(symbol, timeframe)
-        _chartCache.value[key]?.let { return it }
-        val saved = withContext(Dispatchers.IO) { ChartStore.load(context, key) }
-        if (saved.isNotEmpty()) _chartCache.update { it + (key to saved) }
+    
+/**
+ * Loads saved chart data and refreshes old/undersized caches.
+ */
+suspend fun loadChart(symbol: String, timeframe: String): List<Candle> {
+    val key = chartKey(symbol, timeframe)
+
+    val inMemory = _chartCache.value[key]
+    val saved = inMemory ?: withContext(Dispatchers.IO) {
+        ChartStore.load(context, key)
+    }
+
+    if (saved != null && saved.size >= CHART_CANDLE_LIMIT) {
+        if (inMemory == null) {
+            _chartCache.update { it + (key to saved) }
+        }
         return saved
     }
+
+    val downloaded = withContext(Dispatchers.IO) {
+        DataFetcher.fetchCandles(
+            symbol,
+            timeframe.lowercase(Locale.ROOT),
+            CHART_CANDLE_LIMIT
+        )
+    }
+
+    if (downloaded.isNotEmpty() && downloaded.size > (saved?.size ?: 0)) {
+        withContext(Dispatchers.IO) {
+            ChartStore.save(context, key, downloaded)
+        }
+        _chartCache.update { it + (key to downloaded) }
+        return downloaded
+    }
+
+    val bestAvailable = saved ?: downloaded
+
+    if (bestAvailable.isNotEmpty()) {
+        _chartCache.update { it + (key to bestAvailable) }
+    }
+
+    return bestAvailable
+}
 
     fun checkAndInsertDefaults(updateFirstCheck: Boolean) {
         viewModelScope.launch {
