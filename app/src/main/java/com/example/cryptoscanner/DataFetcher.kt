@@ -33,8 +33,11 @@ object DataFetcher {
 
         return try {
             val response = client.newCall(Request.Builder().url(url).build()).execute()
+            if (!response.isSuccessful) return emptyList()
             val body = response.body?.string() ?: return emptyList()
-            val data = JSONObject(body).getJSONArray("data")
+            val json = JSONObject(body)
+            if (json.optString("code") != "200000") return emptyList()
+            val data = json.getJSONArray("data")
             val candles = mutableListOf<Candle>()
 
             for (i in 0 until data.length()) {
@@ -50,7 +53,18 @@ object DataFetcher {
                     )
                 )
             }
-            candles.reversed().takeLast(limit)
+            candles
+                .filter { c ->
+                    c.time > 0L &&
+                        c.open.isFinite() && c.high.isFinite() &&
+                        c.low.isFinite() && c.close.isFinite() &&
+                        c.open > 0.0 && c.high > 0.0 &&
+                        c.low > 0.0 && c.close > 0.0 &&
+                        c.high >= c.low
+                }
+                .distinctBy { it.time }
+                .sortedBy { it.time }
+                .takeLast(limit.coerceIn(1, 1000))
         } catch (_: Exception) {
             emptyList()
         }
@@ -72,6 +86,7 @@ object DataFetcher {
             val response = client.newCall(
                 Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").build()
             ).execute()
+            if (!response.isSuccessful) return emptyList()
             val body = response.body?.string() ?: return emptyList()
             val result = JSONObject(body).getJSONObject("chart")
                 .getJSONArray("result").getJSONObject(0)
@@ -88,19 +103,28 @@ object DataFetcher {
             val candles = mutableListOf<Candle>()
 
             for (i in 0 until timestamps.length()) {
-                if (closes.isNull(i)) continue
-                candles.add(
-                    Candle(
-                        time = timestamps.getLong(i) * 1000,
-                        open = if (opens.isNull(i)) 0.0 else opens.getDouble(i),
-                        high = if (highs.isNull(i)) 0.0 else highs.getDouble(i),
-                        low = if (lows.isNull(i)) 0.0 else lows.getDouble(i),
-                        close = closes.getDouble(i),
-                        volume = if (volumes.isNull(i)) 0.0 else volumes.getDouble(i)
-                    )
+                if (opens.isNull(i) || highs.isNull(i) || lows.isNull(i) || closes.isNull(i)) continue
+                val candle = Candle(
+                    time = timestamps.getLong(i) * 1000,
+                    open = opens.getDouble(i),
+                    high = highs.getDouble(i),
+                    low = lows.getDouble(i),
+                    close = closes.getDouble(i),
+                    volume = if (volumes.isNull(i)) 0.0 else volumes.getDouble(i)
                 )
+                if (
+                    candle.time > 0L &&
+                    candle.open.isFinite() && candle.high.isFinite() &&
+                    candle.low.isFinite() && candle.close.isFinite() &&
+                    candle.open > 0.0 && candle.high > 0.0 &&
+                    candle.low > 0.0 && candle.close > 0.0 &&
+                    candle.high >= candle.low
+                ) candles.add(candle)
             }
-            candles.takeLast(limit.coerceIn(1, 1000))
+            candles
+                .distinctBy { it.time }
+                .sortedBy { it.time }
+                .takeLast(limit.coerceIn(1, 1000))
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
