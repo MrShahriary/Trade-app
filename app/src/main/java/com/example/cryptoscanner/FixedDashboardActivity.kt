@@ -201,6 +201,7 @@ private fun FixedDashboardScreen(
                 // در سلول واحد News، هر ارز در هر ساعت فقط یک بار نمایش داده شود.
                 .distinctBy { event -> "${event.currency}_${event.iranTime()}" }
                 .sortedBy { it.eventTimeMillis }
+                            Toast.makeText(context, "feed=${NewsStats.total} high=${NewsStats.high} today=${newsEvents.size} err=${NewsStats.error ?: "-"}", Toast.LENGTH_LONG).show()
             ForexNewsAlarmScheduler.schedule(context, events, activeSymbols)
             delay(30 * 60 * 1000L)
         }
