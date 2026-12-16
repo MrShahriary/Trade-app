@@ -90,6 +90,10 @@ private const val EXTRA_EVENT_ID = "event_id"
 private const val EXTRA_CURRENCY = "currency"
 private const val EXTRA_TIME = "event_time"
 private val IRAN_ZONE: ZoneId = ZoneId.of("Asia/Tehran")
+private const val FEED_CACHE_PREFS = "trade_app_news_feed"
+private const val FEED_CACHE_JSON = "feed_json"
+private const val FEED_CACHE_DAY = "feed_day"
+private const val FEED_LAST_ATTEMPT = "feed_last_attempt"
 
 data class ForexNewsEvent(
     val id: String,
@@ -108,24 +112,59 @@ object NewsStats {
     var total = 0
     var high = 0
     var error: String? = null
+    var preview: String = ""
 }
 
 object ForexCalendarRepository {
     private val httpClient = OkHttpClient()
 
+    @Volatile
+    private var appContext: Context? = null
+
+    fun attach(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    // فید هر روز فقط یک بار دریافت می‌شود و روی گوشی ذخیره می‌ماند
     suspend fun fetchThisWeek(): List<ForexNewsEvent> = withContext(Dispatchers.IO) {
         NewsStats.error = null
         NewsStats.total = 0
         NewsStats.high = 0
+        val ctx = appContext
+        if (ctx == null) {
+            NewsStats.error = "NoContext"
+            return@withContext emptyList()
+        }
+        val prefs = ctx.getSharedPreferences(FEED_CACHE_PREFS, Context.MODE_PRIVATE)
+        val cachedJson = prefs.getString(FEED_CACHE_JSON, null)
+        val today = LocalDate.now(IRAN_ZONE).toString()
+
+        // اگر امروز قبلاً دریافت شده، هیچ درخواستی فرستاده نمی‌شود
+        if (cachedJson != null && prefs.getString(FEED_CACHE_DAY, null) == today) {
+            NewsStats.preview = "cache"
+            return@withContext parse(cachedJson)
+        }
+
+        // اگر در همین ساعت تلاش ناموفق بوده، دوباره درخواست نمی‌شود
+        val lastAttempt = prefs.getLong(FEED_LAST_ATTEMPT, 0L)
+        if (System.currentTimeMillis() - lastAttempt < 60 * 60_000L) {
+            NewsStats.preview = "waiting"
+            return@withContext runCatching { parse(cachedJson ?: "[]") }.getOrDefault(emptyList())
+        }
+
+        prefs.edit().putLong(FEED_LAST_ATTEMPT, System.currentTimeMillis()).apply()
         try {
             val response = httpClient.newCall(
                 Request.Builder().url(CALENDAR_FEED_URL).header("User-Agent", "TradeAssistant/1.0").build()
             ).execute()
-            val xml = response.use { it.body?.string() } ?: return@withContext emptyList()
-            parse(xml)
+            val body = response.use { it.body?.string() }.orEmpty()
+            NewsStats.preview = "HTTP ${response.code}: " + body.take(120).replace("\n", " ")
+            val events = parse(body) // اگر JSON معتبر نباشد، استثنا پرتاب می‌شود و چیزی ذخیره نمی‌شود
+            prefs.edit().putString(FEED_CACHE_JSON, body).putString(FEED_CACHE_DAY, today).apply()
+            events
         } catch (e: Exception) {
-            NewsStats.error = e.javaClass.simpleName
-            emptyList()
+            NewsStats.error = e.javaClass.simpleName + " | " + NewsStats.preview
+            runCatching { parse(cachedJson ?: "[]") }.getOrDefault(emptyList())
         }
     }
 
@@ -223,20 +262,22 @@ class ForexNewsAlarmReceiver : BroadcastReceiver() {
 
 class ForexCalendarRefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        ForexCalendarRepository.attach(applicationContext)
         val events = ForexCalendarRepository.fetchThisWeek()
         val database = AppDatabase.getDatabase(applicationContext)
         val symbols = database.chartRowDao().getAll().first().map { it.symbol }.toSet()
         ForexNewsAlarmScheduler.schedule(applicationContext, events, symbols)
-        return if (events.isEmpty()) Result.retry() else Result.success()
+        return Result.success()
     }
 }
 
 object ForexCalendarBackgroundSync {
     fun ensureScheduled(context: Context) {
-        val request = PeriodicWorkRequestBuilder<ForexCalendarRefreshWorker>(15, TimeUnit.MINUTES)
+        ForexCalendarRepository.attach(context)
+        val request = PeriodicWorkRequestBuilder<ForexCalendarRefreshWorker>(60, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 }
 
