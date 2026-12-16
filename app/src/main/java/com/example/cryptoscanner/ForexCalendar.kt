@@ -108,17 +108,27 @@ data class ForexNewsEvent(
     fun displayText(): String = "$currency ${iranTime()}"
 }
 
+object NewsStats {
+    var total = 0
+    var high = 0
+    var error: String? = null
+}
+
 object ForexCalendarRepository {
     private val httpClient = OkHttpClient()
 
     suspend fun fetchThisWeek(): List<ForexNewsEvent> = withContext(Dispatchers.IO) {
+        NewsStats.error = null
+        NewsStats.total = 0
+        NewsStats.high = 0
         try {
             val response = httpClient.newCall(
                 Request.Builder().url(CALENDAR_FEED_URL).header("User-Agent", "TradeAssistant/1.0").build()
             ).execute()
             val xml = response.use { it.body?.string() } ?: return@withContext emptyList()
             parse(xml)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            NewsStats.error = e.javaClass.simpleName
             emptyList()
         }
     }
@@ -131,7 +141,10 @@ object ForexCalendarRepository {
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
             when (eventType) {
-                XmlPullParser.START_TAG -> if (parser.name.equals("event", true)) fields = mutableMapOf()
+                XmlPullParser.START_TAG -> if (parser.name.equals("event", true)) {
+                    fields = mutableMapOf()
+                    NewsStats.total++
+                }
                 XmlPullParser.END_TAG -> if (parser.name.equals("event", true)) {
                     fields?.let { values ->
                         val currency = (values["country"] ?: values["currency"] ?: "").trim().uppercase(Locale.ROOT)
@@ -141,6 +154,7 @@ object ForexCalendarRepository {
                         if (currency.matches(Regex("[A-Z]{3}")) && impact.contains("high", true) && time != null) {
                             val id = "${currency}_${time.toEpochMilli()}_${title.hashCode()}"
                             result += ForexNewsEvent(id, currency, impact, time.toEpochMilli())
+                            NewsStats.high++
                         }
                     }
                     fields = null
