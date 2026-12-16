@@ -68,20 +68,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
-import java.io.ByteArrayInputStream
+import org.json.JSONArray
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-private const val CALENDAR_FEED_URL = "https://cdn-nfs.faireconomy.media/ff_calendar_thisweek.xml"
+private const val CALENDAR_FEED_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 private const val NEWS_PREFS = "trade_app_news_settings"
 private const val PREF_NEWS_NOTIFICATIONS = "news_notifications_enabled"
 private const val PREF_NEWS_ALARM = "news_alarm_enabled"
@@ -133,60 +129,28 @@ object ForexCalendarRepository {
         }
     }
 
-    private fun parse(xml: String): List<ForexNewsEvent> {
-        val parser = XmlPullParserFactory.newInstance().newPullParser()
-        parser.setInput(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)), "UTF-8")
+    private fun parse(json: String): List<ForexNewsEvent> {
+        val arr = JSONArray(json)
         val result = mutableListOf<ForexNewsEvent>()
-        var fields: MutableMap<String, String>? = null
-        var eventType = parser.eventType
-        while (eventType != XmlPullParser.END_DOCUMENT) {
-            when (eventType) {
-                XmlPullParser.START_TAG -> if (parser.name.equals("event", true)) {
-                    fields = mutableMapOf()
-                    NewsStats.total++
-                }
-                XmlPullParser.END_TAG -> if (parser.name.equals("event", true)) {
-                    fields?.let { values ->
-                        val currency = (values["country"] ?: values["currency"] ?: "").trim().uppercase(Locale.ROOT)
-                        val impact = (values["impact"] ?: values["importance"] ?: "").trim()
-                        val title = values["title"].orEmpty()
-                        val time = parseEventTime(values["date"].orEmpty(), values["time"].orEmpty())
-                        if (currency.matches(Regex("[A-Z]{3}")) && impact.contains("high", true) && time != null) {
-                            val id = "${currency}_${time.toEpochMilli()}_${title.hashCode()}"
-                            result += ForexNewsEvent(id, currency, impact, time.toEpochMilli())
-                            NewsStats.high++
-                        }
-                    }
-                    fields = null
-                }
+        for (i in 0 until arr.length()) {
+            NewsStats.total++
+            val o = arr.optJSONObject(i) ?: continue
+            val currency = o.optString("country", "").trim().uppercase(Locale.ROOT)
+            val impact = o.optString("impact", "").trim()
+            val title = o.optString("title", "")
+            val time = parseEventTime(o.optString("date", ""))
+            if (currency.matches(Regex("[A-Z]{3}")) && impact.equals("High", true) && time != null) {
+                val id = "${currency}_${time.toEpochMilli()}_${title.hashCode()}"
+                result += ForexNewsEvent(id, currency, impact, time.toEpochMilli())
+                NewsStats.high++
             }
-            if (eventType == XmlPullParser.START_TAG && fields != null && !parser.name.equals("event", true)) {
-                val name = parser.name.lowercase(Locale.ROOT)
-                val value = try { parser.nextText() } catch (_: Exception) { "" }
-                fields?.set(name, value)
-            }
-            eventType = parser.next()
         }
         return result.distinctBy { it.id }
     }
 
-    private fun parseEventTime(dateText: String, timeText: String): Instant? {
-        val date = dateText.trim()
-        val time = timeText.trim().uppercase(Locale.US)
-        if (date.isBlank() || time.isBlank() || time.contains("ALL DAY") || time.contains("TENTATIVE") || time.contains("TBD")) return null
-        runCatching { return Instant.parse(date) }
-        runCatching { return java.time.OffsetDateTime.parse(date).toInstant() }
-        val localDate = listOf("MM-dd-yyyy", "yyyy-MM-dd", "yyyy.MM.dd", "MMM d, yyyy", "EEE MMM d, yyyy")
-            .firstNotNullOfOrNull { pattern ->
-                runCatching { LocalDate.parse(date, DateTimeFormatter.ofPattern(pattern, Locale.US)) }.getOrNull()
-            } ?: return null
-        val localTime = listOf("h:mma", "h:mm a", "HH:mm", "H:mm")
-            .firstNotNullOfOrNull { pattern ->
-                runCatching { LocalTime.parse(time, DateTimeFormatter.ofPattern(pattern, Locale.US)) }.getOrNull()
-            } ?: return null
-        // ساعت‌های فید بر اساس وقت نیویورک است
-        return LocalDateTime.of(localDate, localTime).atZone(ZoneId.of("America/New_York")).toInstant()
-    }
+    // نمونه: "2026-12-15T08:30:00-05:00" (وقت نیویورک همراه با افست)
+    private fun parseEventTime(dateText: String): Instant? =
+        runCatching { OffsetDateTime.parse(dateText.trim()).toInstant() }.getOrNull()
 }
 
 object ForexNewsPreferences {
