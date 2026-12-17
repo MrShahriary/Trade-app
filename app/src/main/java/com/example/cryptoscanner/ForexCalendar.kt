@@ -62,9 +62,11 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -84,16 +86,23 @@ private const val PREF_NEWS_ALARM = "news_alarm_enabled"
 private const val PREF_NEWS_LEAD_MINUTES = "news_lead_minutes"
 private const val PREF_NEWS_SOUND_URI = "news_alarm_sound_uri"
 private const val PREF_NEWS_SEEN_PREFIX = "news_seen_"
+private const val PREF_PWR_HOUR = "pwr_hour"
+private const val PREF_PWR_MINUTE = "pwr_minute"
 private const val WORK_NAME = "forex_calendar_refresh"
 private const val ACTION_NEWS_ALARM = "com.example.cryptoscanner.FOREX_NEWS_ALARM"
-private const val EXTRA_EVENT_ID = "event_id"
+private const val EXTRA_KEY = "alarm_key"
+private const val EXTRA_KIND = "alarm_kind"
 private const val EXTRA_CURRENCY = "currency"
 private const val EXTRA_TIME = "event_time"
+private const val KIND_LEAD = "lead"
+private const val KIND_TWO = "two"
+private const val TWO_MIN_MILLIS = 2 * 60_000L
 private val IRAN_ZONE: ZoneId = ZoneId.of("Asia/Tehran")
 private const val FEED_CACHE_PREFS = "trade_app_news_feed"
 private const val FEED_CACHE_JSON = "feed_json"
 private const val FEED_CACHE_DAY = "feed_day"
 private const val FEED_LAST_ATTEMPT = "feed_last_attempt"
+private const val PWR_CURRENCY = "PWR"
 
 data class ForexNewsEvent(
     val id: String,
@@ -115,6 +124,20 @@ object NewsStats {
     var preview: String = ""
 }
 
+// رویداد ثابت PWR برای ۸ روز آینده با ساعت و دقیقهٔ داده‌شده
+fun pwrEventsFor(hour: Int, minute: Int, days: Int = 8): List<ForexNewsEvent> {
+    val today = LocalDate.now(IRAN_ZONE)
+    return (0 until days).map { offset ->
+        val date = today.plusDays(offset.toLong())
+        val millis = date.atTime(hour, minute).atZone(IRAN_ZONE).toInstant().toEpochMilli()
+        ForexNewsEvent("PWR_${date}_${hour}_${minute}", PWR_CURRENCY, "High", millis)
+    }
+}
+
+// رویدادهای PWR با تنظیم فعلی
+fun pwrEvents(context: Context): List<ForexNewsEvent> =
+    pwrEventsFor(ForexNewsPreferences.pwrHour(context), ForexNewsPreferences.pwrMinute(context))
+
 object ForexCalendarRepository {
     private val httpClient = OkHttpClient()
 
@@ -125,8 +148,11 @@ object ForexCalendarRepository {
         appContext = context.applicationContext
     }
 
+    // فقط رویدادهای فید؛ رویداد PWR جداگانه ساخته می‌شود
+    suspend fun fetchThisWeek(): List<ForexNewsEvent> = fetchFeed()
+
     // فید هر روز فقط یک بار دریافت می‌شود و روی گوشی ذخیره می‌ماند
-    suspend fun fetchThisWeek(): List<ForexNewsEvent> = withContext(Dispatchers.IO) {
+    private suspend fun fetchFeed(): List<ForexNewsEvent> = withContext(Dispatchers.IO) {
         NewsStats.error = null
         NewsStats.total = 0
         NewsStats.high = 0
@@ -188,36 +214,117 @@ object ForexCalendarRepository {
     }
 
     // نمونه: "2026-12-15T08:30:00-05:00" (وقت نیویورک همراه با افست)
-    private fun parseEventTime(dateText: String): Instant? =
+    private fun parseEventTime(dateText: String): java.time.Instant? =
         runCatching { OffsetDateTime.parse(dateText.trim()).toInstant() }.getOrNull()
 }
 
 object ForexNewsPreferences {
     fun preferences(context: Context) = context.getSharedPreferences(NEWS_PREFS, Context.MODE_PRIVATE)
     fun leadMinutes(context: Context): Int = preferences(context).getString(PREF_NEWS_LEAD_MINUTES, "10")?.toIntOrNull()?.coerceIn(1, 180) ?: 10
+    fun pwrHour(context: Context): Int = preferences(context).getInt(PREF_PWR_HOUR, 13).coerceIn(0, 23)
+    fun pwrMinute(context: Context): Int = preferences(context).getInt(PREF_PWR_MINUTE, 0).coerceIn(0, 59)
+}
+
+private fun alarmKey(event: ForexNewsEvent, kind: String): String = "${event.id}|$kind"
+
+private val claimLock = Any()
+
+// هر کلید فقط یک بار اعلان می‌شود؛ true یعنی این بار مجاز به نمایش است
+private fun claimAlarm(context: Context, key: String): Boolean = synchronized(claimLock) {
+    val prefs = ForexNewsPreferences.preferences(context)
+    val seenKey = PREF_NEWS_SEEN_PREFIX + key
+    if (prefs.getBoolean(seenKey, false)) {
+        false
+    } else {
+        prefs.edit().putBoolean(seenKey, true).commit()
+        true
+    }
 }
 
 object ForexNewsAlarmScheduler {
-    fun schedule(context: Context, events: List<ForexNewsEvent>, symbols: Set<String>) {
-        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val leadMillis = ForexNewsPreferences.leadMinutes(context) * 60_000L
-        val activeEvents = events.filter { event -> symbols.any { it.uppercase(Locale.ROOT).contains(event.currency) } }
-        activeEvents.forEach { event ->
-            val triggerAt = event.eventTimeMillis - leadMillis
-            if (triggerAt <= System.currentTimeMillis()) return@forEach
-            val intent = Intent(context, ForexNewsAlarmReceiver::class.java).apply {
-                action = ACTION_NEWS_ALARM
-                putExtra(EXTRA_EVENT_ID, event.id)
-                putExtra(EXTRA_CURRENCY, event.currency)
-                putExtra(EXTRA_TIME, event.eventTimeMillis)
+    private val lock = Any()
+    private var lastEvents: List<ForexNewsEvent> = emptyList()
+    private var lastSymbols: Set<String> = emptySet()
+
+    fun schedule(context: Context, feedEvents: List<ForexNewsEvent>, symbols: Set<String>) {
+        synchronized(lock) {
+            lastEvents = feedEvents
+            lastSymbols = symbols
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val leadMillis = ForexNewsPreferences.leadMinutes(context) * 60_000L
+            val now = System.currentTimeMillis()
+            val all = feedEvents + pwrEvents(context)
+            val active = all.filter { event ->
+                event.currency == PWR_CURRENCY || symbols.any { it.uppercase(Locale.ROOT).contains(event.currency) }
             }
+            active.forEach { event ->
+                // خبرهایی که زمانشان گذشته، اعلان نمی‌شوند
+                if (event.eventTimeMillis <= now) return@forEach
+                scheduleOne(context, manager, event, KIND_LEAD, event.eventTimeMillis - leadMillis, now)
+                scheduleOne(context, manager, event, KIND_TWO, event.eventTimeMillis - TWO_MIN_MILLIS, now)
+            }
+        }
+    }
+
+    private fun scheduleOne(
+        context: Context,
+        manager: AlarmManager,
+        event: ForexNewsEvent,
+        kind: String,
+        triggerAt: Long,
+        now: Long
+    ) {
+        val intent = buildIntent(context, event, kind)
+        if (triggerAt <= now) {
+            // زمان این اعلان گذشته ولی خبر هنوز نیامده: همین الان؛ تکراری بودن را گیرنده کنترل می‌کند
+            context.sendBroadcast(intent)
+        } else {
             val pending = PendingIntent.getBroadcast(
-                context, event.id.hashCode(), intent,
+                context, alarmKey(event, kind).hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
     }
+
+    // بازسازی آلارم‌ها با تنظیمات فعلی (مثلاً بعد از تغییر زمان قبل از خبر)
+    fun rescheduleLast(context: Context) {
+        schedule(context, lastEvents, lastSymbols)
+    }
+
+    // تغییر ساعت PWR: آلارم‌های قدیمی لغو و با ساعت جدید دوباره ساخته می‌شوند
+    fun setPwrTime(context: Context, hour: Int, minute: Int) {
+        synchronized(lock) {
+            cancelPwr(context, ForexNewsPreferences.pwrHour(context), ForexNewsPreferences.pwrMinute(context))
+            ForexNewsPreferences.preferences(context).edit()
+                .putInt(PREF_PWR_HOUR, hour)
+                .putInt(PREF_PWR_MINUTE, minute)
+                .commit()
+            schedule(context, lastEvents, lastSymbols)
+        }
+    }
+
+    private fun cancelPwr(context: Context, hour: Int, minute: Int) {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        pwrEventsFor(hour, minute).forEach { event ->
+            listOf(KIND_LEAD, KIND_TWO).forEach { kind ->
+                val pending = PendingIntent.getBroadcast(
+                    context, alarmKey(event, kind).hashCode(), buildIntent(context, event, kind),
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+                )
+                if (pending != null) manager.cancel(pending)
+            }
+        }
+    }
+
+    private fun buildIntent(context: Context, event: ForexNewsEvent, kind: String): Intent =
+        Intent(context, ForexNewsAlarmReceiver::class.java).apply {
+            action = ACTION_NEWS_ALARM
+            putExtra(EXTRA_KEY, alarmKey(event, kind))
+            putExtra(EXTRA_KIND, kind)
+            putExtra(EXTRA_CURRENCY, event.currency)
+            putExtra(EXTRA_TIME, event.eventTimeMillis)
+        }
 }
 
 class ForexNewsAlarmReceiver : BroadcastReceiver() {
@@ -227,17 +334,22 @@ class ForexNewsAlarmReceiver : BroadcastReceiver() {
         val alarmEnabled = prefs.getBoolean(PREF_NEWS_ALARM, true)
         // اگر نوتیفیکیشن خاموش باشد چیزی نمایش داده نمی‌شود؛ صدای آلارم هم به همان نوتیفیکیشن وابسته است
         if (!notificationsEnabled) return
-        val eventId = intent.getStringExtra(EXTRA_EVENT_ID).orEmpty()
+
+        val key = intent.getStringExtra(EXTRA_KEY).orEmpty()
+        val kind = intent.getStringExtra(EXTRA_KIND).orEmpty()
         val currency = intent.getStringExtra(EXTRA_CURRENCY).orEmpty()
         val eventTime = intent.getLongExtra(EXTRA_TIME, 0L)
-        if (eventId.isBlank() || currency.isBlank() || eventTime <= 0L) return
-        if (prefs.getBoolean(PREF_NEWS_SEEN_PREFIX + eventId, false)) return
-        prefs.edit().putBoolean(PREF_NEWS_SEEN_PREFIX + eventId, true).apply()
+        if (key.isBlank() || currency.isBlank() || eventTime <= 0L) return
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
 
+        // اعلان فقط یک بار برای هر کلید
+        if (!claimAlarm(context, key)) return
+
+        val leadMinutes = ForexNewsPreferences.leadMinutes(context)
+        val label = if (kind == KIND_TWO) "Red news 2 min" else "Red news $leadMinutes min"
         val selectedSound = prefs.getString(PREF_NEWS_SOUND_URI, null)
         val soundUri = if (alarmEnabled) selectedSound?.let(Uri::parse)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) else null
@@ -252,11 +364,25 @@ class ForexNewsAlarmReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("Forex news: $currency")
-            .setContentText("High-impact event at $iranTime Iran time")
+            .setContentText("$label - $iranTime Iran time")
             .setPriority(if (alarmEnabled) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(eventId.hashCode(), notification) }
+        // شناسهٔ ثابت: اگر دوباره نشان داده شود، جایگزین می‌شود و تکراری نمی‌شود
+        runCatching { NotificationManagerCompat.from(context).notify(key.hashCode(), notification) }
+
+        // ثبت در لاگ داخلی برنامه (بخش اعلان‌ها)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                AppDatabase.getDatabase(context.applicationContext).notificationDao().insertNotification(
+                    NotificationEntity(symbol = currency, timeframe = iranTime, alarmName = label)
+                )
+            } catch (_: Exception) {
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 
@@ -288,6 +414,8 @@ fun CombinedSettingsScreen(onBack: () -> Unit, onIndicatorSettings: () -> Unit) 
     var notificationsEnabled by remember { mutableStateOf(prefs.getBoolean(PREF_NEWS_NOTIFICATIONS, true)) }
     var alarmEnabled by remember { mutableStateOf(prefs.getBoolean(PREF_NEWS_ALARM, true)) }
     var leadMinutes by remember { mutableStateOf(prefs.getString(PREF_NEWS_LEAD_MINUTES, "10") ?: "10") }
+    var pwrHour by remember { mutableStateOf(ForexNewsPreferences.pwrHour(context).toString()) }
+    var pwrMinute by remember { mutableStateOf(ForexNewsPreferences.pwrMinute(context).toString()) }
     var selectedSound by remember { mutableStateOf(prefs.getString(PREF_NEWS_SOUND_URI, null)) }
     val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
@@ -321,8 +449,35 @@ fun CombinedSettingsScreen(onBack: () -> Unit, onIndicatorSettings: () -> Unit) 
                 leadMinutes = digits
                 val valid = digits.toIntOrNull()?.coerceIn(1, 180) ?: 10
                 prefs.edit().putString(PREF_NEWS_LEAD_MINUTES, valid.toString()).apply()
+                ForexNewsAlarmScheduler.rescheduleLast(context)
             },
             label = { Text("Reminder minutes before event (1–180)") },
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = pwrHour,
+            onValueChange = { value ->
+                pwrHour = value.filter(Char::isDigit).take(2)
+                val h = pwrHour.toIntOrNull()
+                val m = pwrMinute.toIntOrNull()
+                if (h != null && h in 0..23 && m != null && m in 0..59) {
+                    ForexNewsAlarmScheduler.setPwrTime(context, h, m)
+                }
+            },
+            label = { Text("PWR hour (0-23)") },
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = pwrMinute,
+            onValueChange = { value ->
+                pwrMinute = value.filter(Char::isDigit).take(2)
+                val h = pwrHour.toIntOrNull()
+                val m = pwrMinute.toIntOrNull()
+                if (h != null && h in 0..23 && m != null && m in 0..59) {
+                    ForexNewsAlarmScheduler.setPwrTime(context, h, m)
+                }
+            },
+            label = { Text("PWR minute (0-59)") },
             singleLine = true
         )
         Button(onClick = {
@@ -338,9 +493,10 @@ fun CombinedSettingsScreen(onBack: () -> Unit, onIndicatorSettings: () -> Unit) 
     }
 }
 
-// خلاصه خبرهای قرمز امروز. خبرها ۵ دقیقه بعد از زمانشان حذف می‌شوند (هر ۱۵ ثانیه بررسی می‌شود)
+// خلاصه خبرهای قرمز امروز (به‌علاوه PWR). هر مورد ۵ دقیقه بعد از زمانش حذف می‌شود (هر ۱۵ ثانیه بررسی می‌شود)
 @Composable
 fun ForexNewsGridCell(events: List<ForexNewsEvent>, width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp) {
+    val context = LocalContext.current
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -349,7 +505,9 @@ fun ForexNewsGridCell(events: List<ForexNewsEvent>, width: androidx.compose.ui.u
         }
     }
     val today = LocalDate.now(IRAN_ZONE)
-    val visible = events.filter { event ->
+    // PWR از تنظیمات خوانده می‌شود، پس با هر تغییر ساعت، همان لحظه به‌روز می‌شود
+    val pwr = remember(nowMillis) { pwrEvents(context) }
+    val visible = (events + pwr).filter { event ->
         event.iranDate() == today && nowMillis < event.eventTimeMillis + 5 * 60_000L
     }
     Box(
@@ -365,8 +523,11 @@ fun ForexNewsGridCell(events: List<ForexNewsEvent>, width: androidx.compose.ui.u
             verticalAlignment = Alignment.CenterVertically
         ) {
             visible.distinctBy { "${it.currency}_${it.iranTime()}" }
-                .sortedBy { it.eventTimeMillis }
-                .forEach { event ->
+                .sortedWith(compareBy({ it.currency != PWR_CURRENCY }, { it.eventTimeMillis }))
+                .forEachIndexed { index, event ->
+                    if (index > 0) {
+                        Box(Modifier.width(2.dp).height(16.dp).background(androidx.compose.ui.graphics.Color.Black))
+                    }
                     Text(
                         text = event.displayText(),
                         color = androidx.compose.ui.graphics.Color.Red,
