@@ -298,7 +298,7 @@ private fun FixedTableHeader(newsEvents: List<ForexNewsEvent>, lastUpdateTime: S
             GridCell("News", topSectionWidth, 26.dp, HeaderYellow)
             ForexNewsGridCell(newsEvents, topSectionWidth, 26.dp)
             Row {
-                GridCell("Chosen\nCharts", LeftCellWidth, 78.dp, HeaderGray)
+                GridCell("Chosen\nCharts", LeftCellWidth, 78.dp, HeaderLightGreen)
                 Column {
                     Row {
                         GridCell("(Time)", DateCellWidth, 26.dp, HeaderLightGreen)
